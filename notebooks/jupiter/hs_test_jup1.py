@@ -1,5 +1,6 @@
 import functools
 import jax
+from jax.experimental import mesh_utils
 import dinosaur
 import numpy as np
 import matplotlib.pyplot as plt
@@ -83,7 +84,7 @@ units = dinosaur.scales.units
 physics_specs = dinosaur.primitive_equations.PrimitiveEquationsSpecs.from_si()
 
 #set simulation parameters
-exp_name = 'lian_showman_v1_1_day_short'
+exp_name = 'lian_showman_v1_1_day_short_4cpu'
 output_file_name = f'{exp_name}.nc'
 overwrite_existing_data = False
 
@@ -92,11 +93,27 @@ if os.path.isfile(output_file_name):
     raise FileExistsError('Output file already exists and overwriting is disabled - stopping')
   else:
     raise RuntimeWarning('Output file already exists and overwriting is ENABLED - continuing')
-  
+
+mesh_devices = mesh_utils.create_device_mesh((2, 2, 1))
+mesh = jax.sharding.Mesh(mesh_devices, ['z', 'x', 'y'])
+
+# coords = dinosaur.coordinate_systems.CoordinateSystem(
+#     horizontal=dinosaur.spherical_harmonic.Grid.with_wavenumbers(
+#         longitude_wavenumbers=max_wavenumber + 1,
+#         spherical_harmonics_impl=dinosaur.spherical_harmonic.RealSphericalHarmonicsWithZeroImag,
+#     ),
+#     vertical=dinosaur.sigma_coordinates.SigmaCoordinates.equidistant(layers),
+#     spmd_mesh=mesh,
+# )
+
+
+
 layers = 60
 coords = dinosaur.coordinate_systems.CoordinateSystem(
     horizontal=dinosaur.spherical_harmonic.Grid.T42(),
-    vertical=dinosaur.sigma_coordinates.SigmaCoordinates.equidistant_log(layers, 11))
+    vertical=dinosaur.sigma_coordinates.SigmaCoordinates.equidistant_log(layers, 11),
+    spmd_mesh=mesh,
+    )
 
 #set physical properties of system
 p0 = 25*1e5 * units.pascal
