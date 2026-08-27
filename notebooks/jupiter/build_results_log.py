@@ -447,13 +447,98 @@ print(f"T213 eddy KE at pole: {eke_by_lat_t213[pole_j]:.4g}, at equator: {eke_by
 """)
 
 md(r"""
-**The fix holds at T213**: all 1000 days finite (vs. NaN by day ~200-250
-before), KE settles in the same 70-78 range T85 does (very close agreement
-across resolutions), and the pole/equator eddy-KE ratio (~0.016) shows the
-same healthy, non-pole-concentrated signature as T85 (0.025) and the
-independent SpeedyWeather.jl comparison (~0.007, section 7). This was the
-single most failure-prone configuration found in this whole investigation,
-and it's now stable.
+**The original pole-concentrated failure mode is gone**: all 1000 days
+finite (vs. NaN by day ~200-250 before), and the pole/equator eddy-KE ratio
+at day 1000 (~0.016) shows the same non-pole-concentrated signature as T85
+(0.025) and SpeedyWeather.jl (~0.007, section 7). But a single end-of-run
+snapshot doesn't tell the whole story here — the domain-mean KE trajectory
+(shown above) only tracks the aggregate, and the movie visibly develops
+fine structure late in the run that's worth a closer look before calling
+this simply "fixed."
+""")
+
+code(r"""
+# eddy KE, pole and equator, as a function of time -- not just the day-1000 snapshot
+t213_lat = t213_fixed.lat.values
+t213_pole_j = int(np.argmax(np.abs(t213_lat)))
+t213_equator_j = int(np.argmin(np.abs(t213_lat)))
+
+t213_pole_ke, t213_equator_ke = [], []
+for ti in range(len(t213_fixed.time)):
+    eke_t = eddy_kinetic_energy(t213_fixed, ti).sum('level').compute().values
+    t213_pole_ke.append(eke_t[t213_pole_j])
+    t213_equator_ke.append(eke_t[t213_equator_j])
+
+fig, ax = plt.subplots(figsize=(8, 4))
+ax.semilogy(t213_fixed.time, t213_pole_ke, label='pole', marker='o', ms=3)
+ax.semilogy(t213_fixed.time, t213_equator_ke, label='equator', marker='o', ms=3)
+ax.set_xlabel('day'); ax.set_ylabel('eddy KE (summed over levels)')
+ax.set_title('T213: eddy KE at pole vs. equator over the full run')
+ax.legend()
+plt.show()
+""")
+
+md(r"""
+Both pole and equator eddy KE grow substantially in the back half of the
+run — equator eddy KE alone rises roughly 50x between its day-600 minimum
+and day 1000. The pole/equator *ratio* stays low throughout (so this isn't
+a return of the original pole-concentrated mechanism), but there's a real,
+substantial growth in overall eddy activity setting in around day
+~650-700 that the single day-1000 snapshot undersells.
+""")
+
+code(r"""
+# is this growth broadband (grid-scale noise) or concentrated in a few wavenumbers (a real wave)?
+level_idx_t213 = int(np.argmin(np.abs(t213_fixed.level.values - 0.5)))
+for day in [600, 800, 950, 1000]:
+    t_idx = int(np.argmin(np.abs(t213_fixed.time.values - day)))
+    u_snap = t213_fixed['u'].isel(time=t_idx, level=level_idx_t213).compute()
+    spectrum = np.abs(np.fft.rfft(u_snap.isel(lat=t213_equator_j).values))
+    high_frac = spectrum[20:].sum() / spectrum.sum()
+    dominant = np.argsort(spectrum)[-5:][::-1]
+    print(f"day {day}: high-wavenumber (m>20) fraction={high_frac:.3f}, dominant wavenumbers={dominant}")
+""")
+
+md(r"""
+The growth is concentrated in **low** zonal wavenumbers (m=1-9 dominate
+throughout; less than 8% of energy sits above m=20) — not the broadband,
+high-wavenumber signature you'd expect from grid-scale/aliasing noise. And
+critically: **the equivalent T85 run shows no such structure at all** —
+its day-1000 snapshot is completely smooth and zonally symmetric, no eddy
+field whatsoever. If this were a numerical artifact of the filter/timestep
+combination, you'd expect it to appear at *both* resolutions, if anything
+worse at the coarser one (less separation between the physical and grid
+scales) — not to be absent at T85 and only appear once T213's finer grid
+can resolve it. That pattern — resolution-dependent onset, low-wavenumber,
+growing along the jet flanks rather than at the pole — is the more typical
+signature of *actually resolving* a real baroclinic/barotropic instability
+of the zonal jets than of numerical noise.
+
+That's a plausible read, not a confirmed one. What this does *not* yet
+rule out: the per-field filter's timescales are still SPEEDY's literal
+Earth-tuned defaults (2h/12h/24h), never re-derived for Jupiter — it's
+possible they're simply too weak at T213's finer grid spacing to fully
+suppress a slower-growing numerical mode, and what's shown here is that
+mode taking longer to emerge rather than a genuine physical instability.
+Distinguishing these would need either a longer run (does it saturate, or
+keep growing past day 1000?) or a resolution/filter-strength sweep at
+T213 specifically. Worth flagging clearly rather than either dismissing it
+as noise or claiming it's definitely real dynamics.
+""")
+
+md("**T213, 1000 day, per-field filter — day 600 (calm) vs. day 1000 (developed)**")
+code(r"""
+fig, axes = plt.subplots(2, 1, figsize=(10, 8))
+level_idx_t213 = int(np.argmin(np.abs(t213_fixed.level.values - 0.5)))
+for ax, day in zip(axes, [600, 1000]):
+    t_idx = int(np.argmin(np.abs(t213_fixed.time.values - day)))
+    u_frame = t213_fixed['u'].isel(time=t_idx, level=level_idx_t213).transpose('lat', 'lon').compute()
+    vmax = float(np.nanpercentile(np.abs(u_frame.values), 99))
+    pcm = ax.pcolormesh(t213_fixed.lon, t213_fixed.lat, u_frame.values, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+    fig.colorbar(pcm, ax=ax, label='u [m/s]')
+    ax.set_title(f'T213 per-field filter, day {int(t213_fixed.time.values[t_idx])}, vmax={vmax:.2f}')
+plt.tight_layout()
+plt.show()
 """)
 
 md("**T213, 1000 day, per-field filter (fixed)**")
@@ -644,9 +729,228 @@ longer run to confirm full convergence, but on the evidence so far this
 looks like slow physical adjustment, not a second instability.
 """)
 
+md("**Movie: zonal wind, mid-level — SpeedyWeather.jl, T85, 1000 days**")
+code(r"""
+from IPython.display import HTML
+HTML('<video width="700" controls><source src="movies/speedyweather_lian_showman_t85_1000day_u.mp4" type="video/mp4"></video>')
+""")
+
 # ---------------------------------------------------------------------------
 md(r"""
-## 8. Open questions / next steps
+## 8. Zonal-mean structure: dinosaur vs. SpeedyWeather.jl, T85 vs. T213
+
+Zonal-mean zonal wind, zonal-mean temperature, and the zonal-mean
+equilibrium temperature `LianShowman`/`LianShowmanForcing` is relaxing
+towards (identical formula and parameters on both codebases, computed
+directly from each run's own saved pressure field, not just a nominal
+p₀-based profile) — each averaged over the last 200 days (days 800-1000)
+of the respective 1000-day run. Color scales are matched within each
+column (u / T / Teq) across all three rows for direct comparison.
+""")
+
+code(r"""
+def lian_showman_teq(p_pa, lat_rad):
+    # Lian & Showman equilibrium temperature, matching dinosaur's
+    # LianShowmanForcing and the SpeedyWeather.jl LianShowman port exactly
+    # (same formula, same default parameters). p_pa in Pa, lat_rad in
+    # radians; both broadcast.
+    const_t, const_theta = 140.0, 155.5
+    p_crossover, p_low_taper, p_high_taper = 0.95e5, 0.4e5, 1.5e5
+    dTy, kappa = 8.0, 0.29
+
+    x_high, x_low = np.log(p_high_taper), np.log(p_low_taper)
+    rhs_low = np.log(const_t) + kappa * np.log(p_crossover)
+    rhs_high = np.log(const_theta)
+    taper_matrix = np.array([
+        [x_high**3, x_high**2, x_high, 1.0],
+        [3 * x_high**2, 2 * x_high, 1.0, 0.0],
+        [x_low**3, x_low**2, x_low, 1.0],
+        [3 * x_low**2, 2 * x_low, 1.0, 0.0],
+    ])
+    taper_rhs = np.array([rhs_high, 0.0, rhs_low - kappa * x_low, -kappa])
+    c = np.linalg.solve(taper_matrix, taper_rhs)
+
+    log_p = np.log(p_pa)
+    background = np.where(
+        p_pa <= p_low_taper, const_t,
+        np.where(
+            p_pa >= p_high_taper, const_theta * (p_pa / p_crossover) ** kappa,
+            np.exp(c[0] * log_p**3 + c[1] * log_p**2 + c[2] * log_p + c[3]) * (p_pa / p_crossover) ** kappa,
+        ),
+    )
+    return background + dTy * np.cos(lat_rad) ** 2
+""")
+
+code(r"""
+# --- T85 dinosaur ---
+d_t85_sigma = fixed.level.values
+d_t85_lat = fixed.lat.values
+window = fixed.time.values >= (fixed.time.values.max() - 200)
+sub = fixed.isel(time=window)
+d_t85_u = sub['u'].mean(['lon', 'time']).compute()
+d_t85_temp = sub['temperature'].mean(['lon', 'time']).compute()
+d_t85_ps = sub['surface_pressure'].mean('time').compute()  # (lon, lat), Pa
+d_t85_p = d_t85_sigma[:, None] * d_t85_ps.mean('lon').values[None, :]  # (level, lat)
+d_t85_teq = lian_showman_teq(d_t85_p, np.deg2rad(d_t85_lat)[None, :])
+
+# --- T213 dinosaur ---
+d_t213_sigma = t213_fixed.level.values
+d_t213_lat = t213_fixed.lat.values
+window = t213_fixed.time.values >= (t213_fixed.time.values.max() - 200)
+sub = t213_fixed.isel(time=window)
+d_t213_u = sub['u'].mean(['lon', 'time']).compute()
+d_t213_temp = sub['temperature'].mean(['lon', 'time']).compute()
+d_t213_ps = sub['surface_pressure'].mean('time').compute()
+d_t213_p = d_t213_sigma[:, None] * d_t213_ps.mean('lon').values[None, :]
+d_t213_teq = lian_showman_teq(d_t213_p, np.deg2rad(d_t213_lat)[None, :])
+
+# --- T85 SpeedyWeather ---
+sw_sigma = sw.layer.values
+sw_lat_vals = sw.lat.values
+window = sw.time.values >= (sw.time.values.max() - np.timedelta64(200, 'D'))
+sub = sw.isel(time=window)
+sw_u = sub['u'].mean(['lon', 'time']).transpose('layer', 'lat').compute()
+sw_temp = sub['temp'].mean(['lon', 'time']).transpose('layer', 'lat').compute() + 273.15  # degC -> K
+sw_ps_pa = sub['pres'].mean('time').compute() * 100.0  # hPa -> Pa
+sw_p = sw_sigma[:, None] * sw_ps_pa.mean('lon').values[None, :]
+sw_teq = lian_showman_teq(sw_p, np.deg2rad(sw_lat_vals)[None, :])
+
+print('shapes ok:', d_t85_u.shape, d_t213_u.shape, sw_u.shape)
+""")
+
+code(r"""
+rows = [
+    ('dinosaur, T85', d_t85_lat, d_t85_sigma, d_t85_u.values, d_t85_temp.values, d_t85_teq),
+    ('SpeedyWeather.jl, T85', sw_lat_vals, sw_sigma, sw_u.values, sw_temp.values, sw_teq),
+    ('dinosaur, T213', d_t213_lat, d_t213_sigma, d_t213_u.values, d_t213_temp.values, d_t213_teq),
+]
+
+u_max = max(np.nanmax(np.abs(r[3])) for r in rows)
+t_min = min(np.nanmin(r[4]) for r in rows)
+t_max = max(np.nanmax(r[4]) for r in rows)
+teq_min = min(np.nanmin(r[5]) for r in rows)
+teq_max = max(np.nanmax(r[5]) for r in rows)
+sigma_min = min(np.min(r[2]) for r in rows)
+sigma_max = max(np.max(r[2]) for r in rows)
+diff_max = max(np.nanmax(np.abs(r[4] - r[5])) for r in rows)
+
+fig, axes = plt.subplots(3, 4, figsize=(19, 12), sharex=True)
+col_titles = [
+    'zonal-mean u [m/s]', 'zonal-mean temperature [K]', 'zonal-mean equilibrium temperature [K]',
+    'zonal-mean T - Teq [K]',
+]
+
+for row_idx, (label, lat, sigma, u, temp, teq) in enumerate(rows):
+    panels = [
+        (u, 'RdBu_r', -u_max, u_max),
+        (temp, 'inferno', t_min, t_max),
+        (teq, 'inferno', teq_min, teq_max),
+        (temp - teq, 'RdBu_r', -diff_max, diff_max),
+    ]
+    for col_idx, (field, cmap, vmin, vmax) in enumerate(panels):
+        ax = axes[row_idx, col_idx]
+        pcm = ax.pcolormesh(lat, sigma, field, cmap=cmap, vmin=vmin, vmax=vmax, shading='auto')
+        ax.set_yscale('log')  # dinosaur's levels are log-spaced in sigma (finely resolved near the top);
+                               # a linear axis would compress nearly all of the structure into a thin sliver
+        ax.set_ylim(sigma_max, sigma_min)  # shared range across all panels (also inverts: small sigma at top)
+        if row_idx == 0:
+            ax.set_title(col_titles[col_idx])
+        if col_idx == 0:
+            ax.set_ylabel(f'{label}\nsigma (log scale)')
+        if row_idx == 2:
+            ax.set_xlabel('latitude [deg]')
+        fig.colorbar(pcm, ax=ax, shrink=0.85)
+
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+Averaging window is days 800-1000 for all three — worth keeping in mind for
+T213 specifically, given section 4's finding that this is exactly the
+window where its jet-flank eddy activity is actively growing, so its
+zonal-mean state here isn't necessarily fully settled the way T85's is.
+
+**T - Teq (4th column):** all three runs sit close to their equilibrium
+profile almost everywhere (small, structured residuals, not large offsets)
+— confirming section 8's "still gently rising KE" for SpeedyWeather isn't
+because the *temperature* field is far from equilibrium; whatever is still
+adjusting is more dynamical (circulation) than thermal.
+
+### Is `LianShowman` really configured identically on both codebases?
+
+The forcing itself, yes — same equations, same default parameters
+(`σb=0.8`, `ΔTy=8K`, `const_t=140K`, `const_theta=155.5K`,
+`p_crossover`/`p_low_taper`/`p_high_taper`, relaxation timescales), ported
+term-for-term. But the *surrounding numerical environment* is not the same,
+and this is likely the real explanation for SpeedyWeather's much stronger
+jet (and for it never showing `dinosaur`'s original pole instability in
+the first place):
+
+- **Vertical levels**: `dinosaur` uses 60 levels, log-spaced in sigma
+  (heavily concentrated near the top); SpeedyWeather uses 8 evenly-spaced
+  sigma layers. Already known, visible directly in this figure's y-axis.
+- **SpeedyWeather has its own always-on hyperdiffusion, entirely separate
+  from anything set up for this comparison.** `PrimitiveDryModel`'s
+  `horizontal_diffusion` component defaults to del⁸ at a 4-hour timescale
+  for vorticity/temperature, and a *separately configured, stronger* del⁸
+  at a 1-hour timescale for divergence specifically — independently
+  implementing the exact same "damp divergence much harder" principle
+  ported into `dinosaur` from jax-gcm in section 3.5, except SpeedyWeather
+  had it built in the whole time. It also tapers divergence's damping
+  order down near the model top as an explicit gravity-wave sponge layer.
+  None of this was touched or even known about until checked just now —
+  the two codebases were never running comparably-damped dynamics, only
+  identically-configured forcing on top of very differently damped cores.
+- **Time-stepping**: `dinosaur`'s single-step IMEX-RK vs. SpeedyWeather's
+  Leapfrog + Robert/Williams filter — noted back in section 6, still
+  unresolved as a contributing factor.
+- **Grid resolution: this one *is* genuinely matched.** SpeedyWeather's
+  internal grid is a reduced `OctahedralGaussianGrid` (fewer points per
+  ring near the poles) at `truncation=85`, different in type from
+  `dinosaur`'s full/regular Gaussian grid — but its NetCDF *output* is
+  regridded to the full-grid equivalent, and that output grid (256×128)
+  matches `dinosaur`'s T85 output exactly.
+
+### Speed comparison
+
+All three runs were on this machine's single A40 GPU. Timing pulled from
+each run's own logs (`s/step` includes each run's one-time JIT-compile
+overhead, small relative to the total step count in all three cases).
+""")
+
+code(r"""
+import pandas as pd
+
+speed_table = pd.DataFrame([
+    {'run': 'dinosaur, T85',              'dt_s': 300, 'steps': 288_000, 'wall_s': 3_610,  },
+    {'run': 'dinosaur, T213',             'dt_s': 120, 'steps': 720_000, 'wall_s': 63_268, },
+    {'run': 'SpeedyWeather.jl, T85',      'dt_s': 288, 'steps': 300_001, 'wall_s': 49_620, },
+])
+speed_table['wall_hours'] = speed_table['wall_s'] / 3600
+speed_table['s_per_step'] = speed_table['wall_s'] / speed_table['steps']
+speed_table
+""")
+
+md(r"""
+At matched output resolution (256×128) and a near-identical timestep (300s
+`dinosaur` vs. 288s SpeedyWeather — *not* a case of SpeedyWeather being
+crippled by an over-conservative timestep; that was an earlier, incorrect
+reading of a log line that turned out not to describe the actual
+integration step), **SpeedyWeather.jl costs about 13x more per step than
+`dinosaur` on this hardware.** That's a genuine per-step computational
+efficiency gap between JAX/XLA and Julia/CUDA.jl for this problem here, not
+an artifact of the comparison setup. For context, SpeedyWeather T85's
+per-step cost (~0.165s) is roughly the same order as `dinosaur`'s own
+*T213* per-step cost (~0.088s), despite T213 having ~2.5x finer horizontal
+resolution — `dinosaur`'s resolution-scaling cost (T85→T213, ~8x per-step,
+~20x total) is itself worth keeping in mind before pushing either codebase
+much further.
+""")
+
+# ---------------------------------------------------------------------------
+md(r"""
+## 9. Open questions / next steps
 
 - **T85 pole instability: fixed** (section 3.5) — per-field hyperdiffusion
   (aggressive divergence-specific del² damping, SPEEDY/jax-gcm style)
@@ -660,10 +964,17 @@ md(r"""
   defaults, not re-derived for Jupiter's ~2.4x faster rotation. It worked
   as-is, but the timescales are worth revisiting (or at least understanding
   why Earth's values transferred) before treating this as fully tuned.
-- **T213 retest: also fixed** (section 4 addendum) — the fastest-crashing
-  configuration before (day ~200-250) is now stable through the full 1000
-  days, with KE settling in the same range as T85 and the same healthy
-  pole/equator eddy-KE signature. The fix generalizes across resolution.
+- **T213 retest: the original pole-concentrated failure is gone, but not a
+  clean "fully fixed" story** (section 4 addendum) — the fastest-crashing
+  configuration before (day ~200-250) now runs the full 1000 days finite,
+  with no pole-concentrated eddy KE at any point checked. But it develops
+  real, substantial eddy activity along the jet flanks after day ~650-700
+  that T85 never shows at all at the same duration — low-wavenumber,
+  resolution-dependent onset (more consistent with actually resolving a
+  real jet instability than with grid-scale noise), but not yet possible
+  to fully rule out a still-too-weak (untuned-for-Jupiter) filter allowing
+  a slower numerical mode to grow instead. Needs either a longer run or a
+  T213 filter-strength sweep to settle which.
 - The Held-Suarez low-dTy case (section 5) predates the fix and is still
   informative as a forcing-isolation result, but doesn't need revisiting
   given section 3.5's direct resolution.
