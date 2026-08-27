@@ -1408,6 +1408,145 @@ this run; a real dynamical comparison would need Isca run out to
 day ~1000 like the other two.
 """)
 
+md(r"""
+### Early state (day 20): all three codes at matched duration
+
+The full 1000-day Isca run is now going (see notebook intro for status),
+but while that's in progress, a fairer comparison than "Isca day 20 vs.
+everyone else's day 800-1000 mean" is *everyone's* day-20 state side by
+side — all three started from a similar resting/near-isothermal initial
+condition, so this is really a spin-up consistency check (does the early
+transient look broadly similar in sign/magnitude across codebases?) rather
+than a converged-dynamics comparison. Single-snapshot, not a time mean —
+noisier than the 200-day-averaged figure above, expected given how early
+this is.
+""")
+
+code(r"""
+# --- dinosaur T85, day 20 ---
+d20 = fixed.sel(time=20)
+d20_u = d20['u'].mean('lon').compute()
+d20_temp = d20['temperature'].mean('lon').compute()
+d20_ps_lat = d20['surface_pressure'].mean('lon').compute()
+d20_p = d_t85_sigma[:, None] * d20_ps_lat.values[None, :]
+d20_teq = lian_showman_teq(d20_p, np.deg2rad(d_t85_lat)[None, :])
+
+# --- SpeedyWeather T85, day 20 ---
+sw20 = sw.sel(time='2000-01-20T00:00:00')
+sw20_u = sw20['u'].mean('lon').transpose('layer', 'lat').compute()
+sw20_temp = sw20['temp'].mean('lon').transpose('layer', 'lat').compute() + 273.15
+sw20_ps_lat = sw20['pres'].mean('lon').compute() * 100.0  # hPa -> Pa
+sw20_p = sw_sigma[:, None] * sw20_ps_lat.values[None, :]
+sw20_teq = lian_showman_teq(sw20_p, np.deg2rad(sw_lat_vals)[None, :])
+
+# --- Isca T85, day 20 (its only available day so far) ---
+isca_sigma = isca.pfull.values * 100.0 / 25e5  # pk=0 everywhere (pure sigma); bk gives sigma at half-levels
+isca_lat = isca.lat.values
+isca20_u = isca['ucomp'].isel(time=-1).mean('lon').compute()
+isca20_temp = isca['temp'].isel(time=-1).mean('lon').compute()
+isca20_ps_lat = isca['ps'].isel(time=-1).mean('lon').compute()
+isca20_p = isca_sigma[:, None] * isca20_ps_lat.values[None, :]
+isca20_teq = lian_showman_teq(isca20_p, np.deg2rad(isca_lat)[None, :])
+
+print('shapes ok:', d20_u.shape, sw20_u.shape, isca20_u.shape)
+""")
+
+code(r"""
+day20_rows = [
+    ('dinosaur, T85',        d_t85_lat, d_t85_sigma, d20_u.values,    d20_temp.values,    d20_teq),
+    ('SpeedyWeather.jl, T85', sw_lat_vals, sw_sigma,  sw20_u.values,   sw20_temp.values,   sw20_teq),
+    ('Isca, T85',            isca_lat,  isca_sigma,   isca20_u.values, isca20_temp.values, isca20_teq),
+]
+
+u_max20 = max(np.nanmax(np.abs(r[3])) for r in day20_rows)
+t_min20 = min(np.nanmin(r[4]) for r in day20_rows)
+t_max20 = max(np.nanmax(r[4]) for r in day20_rows)
+teq_min20 = min(np.nanmin(r[5]) for r in day20_rows)
+teq_max20 = max(np.nanmax(r[5]) for r in day20_rows)
+sigma_min20 = min(np.min(r[2]) for r in day20_rows)
+sigma_max20 = max(np.max(r[2]) for r in day20_rows)
+diff_max20 = max(np.nanmax(np.abs(r[4] - r[5])) for r in day20_rows)
+
+fig, axes = plt.subplots(3, 4, figsize=(19, 12), sharex=True)
+col_titles = [
+    'zonal-mean u [m/s]', 'zonal-mean temperature [K]', 'zonal-mean equilibrium temperature [K]',
+    'zonal-mean T - Teq [K]',
+]
+
+for row_idx, (label, lat, sigma, u, temp, teq) in enumerate(day20_rows):
+    panels = [
+        (u, 'RdBu_r', -u_max20, u_max20),
+        (temp, 'inferno', t_min20, t_max20),
+        (teq, 'inferno', teq_min20, teq_max20),
+        (temp - teq, 'RdBu_r', -diff_max20, diff_max20),
+    ]
+    for col_idx, (field, cmap, vmin, vmax) in enumerate(panels):
+        ax = axes[row_idx, col_idx]
+        pcm = ax.pcolormesh(lat, sigma, field, cmap=cmap, vmin=vmin, vmax=vmax, shading='auto')
+        ax.set_ylim(sigma_max20, sigma_min20)
+        if row_idx == 0:
+            ax.set_title(col_titles[col_idx])
+        if col_idx == 0:
+            ax.set_ylabel(f'{label}\nsigma')
+        if row_idx == 2:
+            ax.set_xlabel('latitude [deg]')
+        fig.colorbar(pcm, ax=ax, shrink=0.85)
+
+fig.suptitle('Day 20 snapshot (not a time mean) — all three codes, T85', y=1.01)
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+Not as uneventful as expected, but not for the reason it first looked
+like. `dinosaur` and Isca look strikingly similar to each other — both
+nearly featureless in `u`, smooth temperature fields still well above
+their target Teq. **SpeedyWeather.jl looks completely different already
+by day 20**: a clear banded jet in `u` (up to ±17 m/s), and a distinct
+cold anomaly pooling near the poles at depth visible in the `T - Teq`
+column.
+
+The first-pass read on this — that SpeedyWeather's less scale-selective
+divergence damping (relative to `dinosaur`'s) lets it grow real structure
+faster — turned out to be wrong, and worth showing the correction rather
+than just fixing it silently. **Checking SpeedyWeather's actual day-0
+state found the real explanation is an initial-condition mismatch, not
+hyperdiffusion.** SpeedyWeather.jl's `StartFromRest` (used in
+`lian_showman_long_run.jl`) combines `ConstantPressure`, `humid`, and
+`JablonowskiTemperature` — the last of which is the *Earth* Jablonowski &
+Williamson (2006) baroclinic-wave-test temperature profile
+(`u₀=35 m/s` implied background jet, `Tmin=200K` clamp), never overridden
+for Jupiter. Checked directly against the actual day-0 output:
+zonal-mean temperature there ranges 77-244K, with the **top layer warmer
+than the bottom** (201K vs. 170K) — the opposite vertical sense from
+Lian-Showman's physically correct profile (deep atmosphere should be the
+*hot* end, ~400K, not the cold one). Wind starts at exactly zero. So
+SpeedyWeather spends its first days/weeks in a large geostrophic/thermal-
+wind adjustment away from a badly Earth-shaped, upside-down-in-depth
+temperature field — not demonstrating faster baroclinic-instability growth
+from a small seed at all. `dinosaur`'s IC, by contrast, actually *does*
+carry an explicit random perturbation (~0.2% surface-pressure noise via
+`jax.random.PRNGKey`, `isothermal_rest_atmosphere`) on top of a genuinely
+isothermal, Jupiter-appropriate background — a much smaller, physically
+sane starting point, which is why its day-20 state stays quiet.
+
+**This doesn't retroactively undermine the day-1000 comparisons above**
+— 1000 days is ~25 free-atmosphere relaxation timescales (40 days each),
+so the thermal field has had ample opportunity to forget this initial
+condition by then, and the day-1000 eddy-KE-fraction gap (~0.0003% vs.
+~19%) was diagnosed independently of anything happening at day 20. But it
+*is* a genuine, previously-unnoticed bug in the SpeedyWeather.jl Jupiter
+port worth fixing (initialize from an isothermal or Teq-consistent state
+instead), and it tempers how much weight the "still gently rising KE at
+day 1000, not fully converged" observation from section 7 should carry —
+some of that could plausibly be slow residual adjustment from this bad
+start rather than pure physical spin-up, given the very long 400-day deep
+timescale. Isca's day-20 state resembling `dinosaur`'s rather than
+SpeedyWeather's is consistent with Isca also starting from a sane
+(Held-Suarez-style rest) initial condition, not a hyperdiffusion
+difference — not surprising in hindsight, given this correction.
+""")
+
 # ---------------------------------------------------------------------------
 md(r"""
 ## 9. Open questions / next steps
