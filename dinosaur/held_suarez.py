@@ -180,11 +180,11 @@ class LianShowmanForcing(time_integration.ExplicitODE):
     large-scale latent heating on the giant planets." Icarus, 207, 373-393.
 
   The equilibrium temperature is built from three pieces stitched together in
-  log-pressure: an isothermal deep interior (`const_t`, for p <=
+  log-pressure: an isothermal upper atmosphere (`const_t`, for p <=
   `p_low_taper`), a background profile with constant potential temperature
-  `const_theta` referenced to `p_crossover` (for p >= `p_high_taper`), and a
-  cubic polynomial in log(p) connecting the two continuously (value and
-  derivative) in between.
+  `const_theta` referenced to `p_crossover` for the deep atmosphere (p >=
+  `p_high_taper`), and a cubic polynomial in log(p) connecting the two
+  continuously (value and derivative) in between.
   """
 
   def __init__(

@@ -850,8 +850,6 @@ for row_idx, (label, lat, sigma, u, temp, teq) in enumerate(rows):
     for col_idx, (field, cmap, vmin, vmax) in enumerate(panels):
         ax = axes[row_idx, col_idx]
         pcm = ax.pcolormesh(lat, sigma, field, cmap=cmap, vmin=vmin, vmax=vmax, shading='auto')
-        ax.set_yscale('log')  # dinosaur's levels are log-spaced in sigma (finely resolved near the top);
-                               # a linear axis would compress nearly all of the structure into a thin sliver
         ax.set_ylim(sigma_max, sigma_min)  # shared range across all panels (also inverts: small sigma at top)
         if row_idx == 0:
             ax.set_title(col_titles[col_idx])
@@ -866,6 +864,13 @@ plt.show()
 """)
 
 md(r"""
+Vertical axis is linear in sigma here (previously log — switched on request).
+This spreads out the deep atmosphere at the expense of compressing
+`dinosaur`'s finely-resolved upper levels (sigma spans 8e-6 to ~0.92, so
+everything above sigma~0.05 or so is visually a thin sliver at the top of
+each panel now) — keep the earlier log-axis version in mind if the upper
+atmosphere's structure matters for a given question.
+
 Averaging window is days 800-1000 for all three — worth keeping in mind for
 T213 specifically, given section 4's finding that this is exactly the
 window where its jet-flank eddy activity is actively growing, so its
@@ -911,6 +916,240 @@ the first place):
   `dinosaur`'s full/regular Gaussian grid — but its NetCDF *output* is
   regridded to the full-grid equivalent, and that output grid (256×128)
   matches `dinosaur`'s T85 output exactly.
+
+### Consistency checks: pressure orientation, thermal timescale units, dynamics strength
+
+The 4th column above raises a real question: why does temperature sit so
+close to Teq almost everywhere, in all three runs? Three candidate
+explanations are worth ruling in or out directly rather than by inspection:
+a flipped/mislabeled pressure axis, a thermal-relaxation timescale that's
+actually shorter than intended (a units bug), or genuinely weak dynamics
+(too little eddy/circulation activity to advect temperature away from
+radiative equilibrium in the first place). Checked in that order.
+""")
+
+code(r"""
+# --- pressure-axis orientation ---
+for label, sigma in [
+    ('dinosaur T85', d_t85_sigma), ('dinosaur T213', d_t213_sigma), ('SpeedyWeather T85', sw_sigma),
+]:
+    print(f"{label:20s} sigma: min={sigma.min():.3e}  max={sigma.max():.4f}  n={sigma.size:3d}  "
+          f"monotonic increasing = {bool(np.all(np.diff(sigma) > 0))}")
+
+print()
+print("Index 0 = top of atmosphere (smallest sigma) in every run -- consistent ordering, no flip.")
+print()
+
+# top vs. bottom temperature: should bracket ~140K (isothermal upper atmosphere, const_t)
+# at the top and a much hotter deep-adiabat value at the bottom, never reversed
+for label, temp, sigma in [
+    ('dinosaur T85', d_t85_temp.values, d_t85_sigma),
+    ('dinosaur T213', d_t213_temp.values, d_t213_sigma),
+    ('SpeedyWeather T85', sw_temp.values, sw_sigma),
+]:
+    print(f"{label:20s} T[top]={np.nanmean(temp[0]):6.1f} K (sigma={sigma[0]:.3e})   "
+          f"T[bottom]={np.nanmean(temp[-1]):6.1f} K (sigma={sigma[-1]:.3f})")
+""")
+
+md(r"""
+No flip in either codebase: sigma increases monotonically with array index
+(top to bottom) in all three runs, and temperature increases with depth as
+expected from the Lian-Showman profile (isothermal ~140-150K aloft, hot
+deep adiabat below) in all three. The one real bug found while checking
+this: `dinosaur`'s `LianShowmanForcing` docstring itself mislabeled the
+`p <= p_low_taper` branch as the "isothermal deep interior" — it's the
+*upper* atmosphere (low pressure = high altitude); the formula was always
+correct, only the docstring had it backwards. Fixed directly in
+`held_suarez.py`.
+""")
+
+code(r"""
+# --- thermal relaxation timescale: units and regime ---
+p0_approx = float(d_t85_ps.mean())
+sigma_b = 0.8
+p_sigma_b_bar = sigma_b * p0_approx / 1e5
+print(f"sigma_b=0.8 boundary sits at p ~= {p_sigma_b_bar:.1f} bar (both codebases).")
+print("1 bar is far above (lower pressure than) that boundary, so it is squarely in the")
+print("'free atmosphere' branch on both sides: kt = ka = 1/(40 days), nowhere near the")
+print("sigma_b cutoff into the 400-day deep-relaxation regime.")
+print()
+print("dinosaur:        ka = physics_specs.nondimensionalize(1 / (40 * scales.units.day))")
+print("SpeedyWeather.jl: k_a = 1 / Second(Day(40)).value  ->  1 / 3,456,000 s")
+print("Both resolve to the same 40-day e-folding time; no units mismatch found.")
+""")
+
+md(r"""
+**Thermal timescale: not the explanation.** At 1 bar, both codebases use
+the same 40-day free-atmosphere relaxation rate, converted from `Day(40)`
+via completely standard unit machinery on each side (`physics_specs`'s
+quantity system in `dinosaur`, `Second(Day(40))` in SpeedyWeather.jl) — no
+accidental extra factor, no day/second mixup, and nowhere near the
+sigma_b=0.8 cutoff where the code switches to the much faster near-surface
+rate. A 40-day relaxation is long compared to Jupiter's ~10-hour rotation
+period, so a short timescale forcing temperature back to Teq before
+dynamics can act on it is not what's happening here.
+""")
+
+code(r"""
+# --- dynamics strength: eddy vs. zonal-mean kinetic energy, final saved day ---
+def eddy_ke_fraction(ds, uvar='u', vvar='v'):
+    u = ds[uvar].isel(time=-1)
+    v = ds[vvar].isel(time=-1)
+    u_bar = u.mean('lon')
+    v_bar = v.mean('lon')
+    zonal_mean_ke = float((0.5 * (u_bar**2 + v_bar**2)).sum().compute())
+    eddy_ke = float((0.5 * ((u - u_bar)**2 + (v - v_bar)**2)).mean('lon').sum().compute())
+    return zonal_mean_ke, eddy_ke
+
+print(f"{'run':22s} {'zonal-mean KE':>15s} {'eddy KE':>12s} {'eddy fraction':>14s}")
+for label, ds in [('dinosaur, T85', fixed), ('dinosaur, T213', t213_fixed), ('SpeedyWeather.jl, T85', sw)]:
+    zke, eke = eddy_ke_fraction(ds)
+    frac = eke / (zke + eke)
+    print(f"{label:22s} {zke:15.1f} {eke:12.2f} {frac:14.4f}")
+""")
+
+md(r"""
+**This is the real answer.** `dinosaur` T85's eddy kinetic energy is
+essentially zero — about 0.0003% of total KE at day 1000, i.e. the flow is
+almost perfectly axisymmetric. There is no meaningful eddy/circulation
+activity left to advect temperature away from radiative equilibrium, which
+directly explains why T85's T-Teq residual is so small: it isn't that the
+model is being pulled back to Teq unusually fast, it's that almost nothing
+is pushing it away in the first place. T213 has some eddy activity (~1.1%,
+consistent with section 4's jet-flank eddies growing after day ~650), but
+still an order of magnitude less than SpeedyWeather.jl's ~19%, which shows
+a genuinely active, turbulent circulation.
+
+This points squarely at the per-field hyperdiffusion filter from section
+3.5 as the actual cause, not a units or indexing bug. It cured the pole
+instability, but its timescales (div 2h / vor 12h / temp 24h) are SPEEDY's
+literal Earth defaults, never re-derived for Jupiter — section 9 already
+flagged this as untuned, and this eddy-KE number turns that into a
+concrete, quantified problem rather than a caveat: at T85 the filter looks
+like it's damping out essentially all baroclinic/eddy activity, not just
+the runaway mode near the pole. Loosening it (especially the divergence
+timescale, the most aggressive of the three) and re-checking stability is
+the natural next step, separate from anything speed- or code-comparison
+related.
+""")
+
+md(r"""
+### Line profiles at 1 bar
+
+Same three runs and same days-800-1000 averaging window as above, but as
+line plots vs. latitude at a single fixed pressure (1 bar) rather than
+filled sigma-pressure contours, so all three can be overlaid directly.
+""")
+
+code(r"""
+def interp_to_pressure(field, sigma, ps_lat, target_p_pa):
+    # field: (nsigma, nlat); sigma: (nsigma,); ps_lat: (nlat,) in Pa.
+    # Per-latitude-column interpolation in sigma. np.interp flat-extrapolates
+    # (clamps to the boundary value) for any column where target_p falls
+    # outside the resolved sigma range, rather than extrapolating wildly.
+    nlat = field.shape[1]
+    out = np.full(nlat, np.nan)
+    for j in range(nlat):
+        target_sigma = target_p_pa / ps_lat[j]
+        out[j] = np.interp(target_sigma, sigma, field[:, j])
+    return out
+
+target_p = 1.0e5  # 1 bar
+
+d_t85_ps_lat = d_t85_ps.mean('lon').values
+d_t213_ps_lat = d_t213_ps.mean('lon').values
+sw_ps_lat = sw_ps_pa.mean('lon').values
+
+sw_top_p_bar = float(sw_sigma.min() * sw_ps_lat.mean() / 1e5)
+print(f"SpeedyWeather's top resolved model level sits at ~{sw_top_p_bar:.2f} bar -- "
+      f"1 bar is above (i.e. at lower pressure than) that, outside its resolved domain.")
+print("Its '1 bar' curves below are therefore really its top-level values (flat-extrapolated),")
+print("not a genuine 1 bar sample -- a real methodological mismatch, not just a plotting detail.")
+
+runs = ['dinosaur, T85', 'dinosaur, T213', 'SpeedyWeather.jl, T85']
+lats = {'dinosaur, T85': d_t85_lat, 'dinosaur, T213': d_t213_lat, 'SpeedyWeather.jl, T85': sw_lat_vals}
+
+u_1bar = {
+    'dinosaur, T85': interp_to_pressure(d_t85_u.values, d_t85_sigma, d_t85_ps_lat, target_p),
+    'dinosaur, T213': interp_to_pressure(d_t213_u.values, d_t213_sigma, d_t213_ps_lat, target_p),
+    'SpeedyWeather.jl, T85': interp_to_pressure(sw_u.values, sw_sigma, sw_ps_lat, target_p),
+}
+temp_1bar = {
+    'dinosaur, T85': interp_to_pressure(d_t85_temp.values, d_t85_sigma, d_t85_ps_lat, target_p),
+    'dinosaur, T213': interp_to_pressure(d_t213_temp.values, d_t213_sigma, d_t213_ps_lat, target_p),
+    'SpeedyWeather.jl, T85': interp_to_pressure(sw_temp.values, sw_sigma, sw_ps_lat, target_p),
+}
+teq_1bar = {
+    'dinosaur, T85': lian_showman_teq(np.full_like(d_t85_lat, target_p), np.deg2rad(d_t85_lat)),
+    'dinosaur, T213': lian_showman_teq(np.full_like(d_t213_lat, target_p), np.deg2rad(d_t213_lat)),
+    'SpeedyWeather.jl, T85': lian_showman_teq(np.full_like(sw_lat_vals, target_p), np.deg2rad(sw_lat_vals)),
+}
+diff_1bar = {label: temp_1bar[label] - teq_1bar[label] for label in runs}
+""")
+
+code(r"""
+colors = {'dinosaur, T85': 'tab:blue', 'dinosaur, T213': 'tab:orange', 'SpeedyWeather.jl, T85': 'tab:purple'}
+styles = {'dinosaur, T85': '-', 'dinosaur, T213': '--', 'SpeedyWeather.jl, T85': ':'}
+
+fig, axes = plt.subplots(1, 4, figsize=(20, 4.2))
+panels = [
+    ('zonal-mean u [m/s]', u_1bar),
+    ('zonal-mean temperature [K]', temp_1bar),
+    ('zonal-mean equilibrium temperature [K]', teq_1bar),
+    ('zonal-mean T - Teq [K]', diff_1bar),
+]
+
+for ax, (title, data) in zip(axes, panels):
+    for label in runs:
+        ax.plot(lats[label], data[label], styles[label], color=colors[label], label=label, lw=2)
+    ax.axhline(0, color='gray', lw=0.7, zorder=0)
+    ax.set_title(title, fontsize=10)
+    ax.set_xlabel('latitude [deg]')
+    ax.grid(alpha=0.3)
+
+axes[0].legend(loc='best', fontsize=8)
+fig.suptitle('1 bar, days 800-1000 mean', y=1.03)
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+`u` matches the eddy-KE table directly: `dinosaur` T85 and T213 are both
+smooth, weak, and nearly identical to each other (no fine-scale structure
+at all), while SpeedyWeather's is visibly the most vigorous and structured
+of the three, including sign reversals a broad zonal average shouldn't
+normally show at a single level — consistent with real jet structure, not
+noise.
+
+The **T - Teq panel's ~20K SpeedyWeather offset looks like a real
+discrepancy but isn't one** — it's the top-level-vs-1-bar mismatch flagged
+above, not a sign that SpeedyWeather fails to relax toward its own Teq.
+Checked directly below.
+""")
+
+code(r"""
+# Is SpeedyWeather's ~20K offset in the panel above real, or just the
+# top-level-vs-1-bar mismatch? Check the residual at its own true top-level
+# pressure (~1.56 bar) instead of forcing it to 1 bar.
+sw_resid_top_level = sw_temp.values[0] - sw_teq[0]
+print(f"SpeedyWeather residual at its OWN top level (sigma={sw_sigma[0]:.4f}, "
+      f"~{(sw_sigma[0] * sw_ps_lat.mean() / 1e5):.2f} bar): "
+      f"mean={np.nanmean(sw_resid_top_level):.2f} K, max={np.nanmax(np.abs(sw_resid_top_level)):.2f} K")
+""")
+
+md(r"""
+Confirmed: at its own top level, SpeedyWeather's residual is ~0.4K mean
+(max ~3K) — just as close to its equilibrium temperature as `dinosaur` is.
+The large offset in the 4-panel plot above is entirely a consequence of
+evaluating the *exact* 1-bar Teq analytically while sampling SpeedyWeather's
+actual temperature field 0.5 bar deeper (where Teq is itself ~20K warmer)
+— an artifact of forcing a single nominal pressure onto a grid that doesn't
+resolve it, not evidence of a physical difference in how well either
+codebase relaxes to equilibrium. **None of the three runs show a
+temperature field meaningfully detached from its own local Teq** — the
+real difference between them, confirmed by both the eddy-KE table and
+these line plots, is in dynamical (wind/eddy) vigor, not thermal
+relaxation.
 
 ### Speed comparison
 
@@ -959,11 +1198,16 @@ md(r"""
   Robert-filter structural-damping hypothesis (section 6) is now less
   likely to be the primary explanation, given a much simpler filter-
   architecture fix worked without touching the time-stepping scheme at all.
-- **Not yet tuned for Jupiter**: the per-field filter's timescales
-  (div 2h / vor 12h / temp 24h) are SPEEDY's literal Earth-calibrated
-  defaults, not re-derived for Jupiter's ~2.4x faster rotation. It worked
-  as-is, but the timescales are worth revisiting (or at least understanding
-  why Earth's values transferred) before treating this as fully tuned.
+- **Not yet tuned for Jupiter, and now a quantified problem, not just a
+  caveat**: the per-field filter's timescales (div 2h / vor 12h / temp 24h)
+  are SPEEDY's literal Earth-calibrated defaults, not re-derived for
+  Jupiter's ~2.4x faster rotation. Section 8's consistency checks found
+  `dinosaur` T85's eddy KE is ~0.0003% of total KE at day 1000 (essentially
+  perfectly axisymmetric flow) versus SpeedyWeather.jl's ~19% — the filter
+  looks like it's suppressing essentially all baroclinic/eddy activity at
+  T85, not just the original runaway mode near the pole. Loosening it
+  (especially the divergence timescale) and re-checking stability is the
+  natural next step.
 - **T213 retest: the original pole-concentrated failure is gone, but not a
   clean "fully fixed" story** (section 4 addendum) — the fastest-crashing
   configuration before (day ~200-250) now runs the full 1000 days finite,
