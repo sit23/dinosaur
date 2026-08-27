@@ -1027,10 +1027,153 @@ literal Earth defaults, never re-derived for Jupiter — section 9 already
 flagged this as untuned, and this eddy-KE number turns that into a
 concrete, quantified problem rather than a caveat: at T85 the filter looks
 like it's damping out essentially all baroclinic/eddy activity, not just
-the runaway mode near the pole. Loosening it (especially the divergence
-timescale, the most aggressive of the three) and re-checking stability is
-the natural next step, separate from anything speed- or code-comparison
-related.
+the runaway mode near the pole. The natural next question is exactly *how*
+it's over-damping things — checked directly below, since (as it turns out)
+"loosen the timescale" is not quite the right fix.
+""")
+
+md(r"""
+### Hyperdiffusion order comparison: timescale isn't the whole story
+
+Comparing tau values at face value is misleading, because the three codes
+don't just differ in their nominal timescale — they differ in *filter
+order* (del², del⁴, del⁸), and order controls how far the damping reaches
+down from the truncation wavenumber into large, physically meaningful
+scales. All three codes normalize so that the *truncation* wavenumber
+decays with the stated tau; what matters for eddies is the *effective*
+e-folding time at a much lower wavenumber (l~10-20, a plausible
+baroclinic-eddy/jet-instability scale), which depends heavily on order.
+
+Isca's own default is `damping_order=2` (del⁴, `spectral_dynamics_nml`);
+the Isca comparison run configured for section 8 above uses
+`damping_order=4` (del⁸, following `jup_hs_scaling.py`'s convention),
+applied uniformly to divergence/vorticity/temperature via a single
+`damping_coeff` (default 1.15740741e-4 /s ≈ 1/2.4h) since no per-field
+override was set. SpeedyWeather's `HyperDiffusion` uses del⁸ (`power=4`)
+for everything too, with a resolution-scaled timescale
+(`time_scale * (32/truncation)^resolution_scaling`, `resolution_scaling=1`
+by default) — at T85 that shortens its nominal 4h/1h defaults to
+~1.5h/~23min. `dinosaur`'s per-field filter is the outlier on order: del²
+for divergence, del⁴ for vorticity/temperature — both lower than every
+other configuration compared here.
+""")
+
+code(r"""
+# Effective e-folding damping timescale at wavenumber l, given a filter
+# normalized so the *truncation* wavenumber (n_max) decays with e-folding
+# time tau_trunc at the stated order/power. All three codes use the same
+# normalized-eigenvalue convention (eigenvalue(l)/eigenvalue(n_max))^order,
+# modulo dinosaur/Isca's -l(l+1) vs. SpeedyWeather's 1-based -l(l-1).
+n_max = 85  # T85, all three codes
+
+def tau_eff_dinosaur(tau_trunc_hours, order, l):
+    ratio = (n_max * (n_max + 1)) / (l * (l + 1))
+    return tau_trunc_hours * ratio**order
+
+def tau_eff_speedyweather(nominal_tau_hours, power, l, resolution_scaling=1,
+                           truncation=85, ref_truncation=32):
+    tau_trunc = nominal_tau_hours * (ref_truncation / truncation)**resolution_scaling
+    ratio = (n_max * (n_max - 1)) / (l * (l - 1))
+    return tau_trunc * ratio**power, tau_trunc
+
+def tau_eff_isca(tau_trunc_hours, order, l):
+    # spectral_damping_mod, damping_option='resolution_dependent' (Isca's
+    # default): damping = damping_coeff * (eigen/eigen_truncation)**order.
+    ratio = (n_max * (n_max + 1)) / (l * (l + 1))
+    return tau_trunc_hours * ratio**order
+
+def fmt_tau(hours):
+    days = hours / 24
+    if days > 3650:
+        return f'{days / 365.25:.3g} yr'
+    elif days > 2:
+        return f'{days:.3g} d'
+    else:
+        return f'{hours:.3g} h'
+
+wavenumbers = [40, 20, 10, 6]
+configs = [
+    ('divergence',  'dinosaur (order=1, del^2)',            lambda l: tau_eff_dinosaur(2, 1, l),                    2),
+    ('divergence',  'SpeedyWeather (power=4, del^8)',        lambda l: tau_eff_speedyweather(1, 4, l)[0],            tau_eff_speedyweather(1, 4, 85)[1]),
+    ('divergence',  'Isca default (order=2, del^4)',         lambda l: tau_eff_isca(2.4, 2, l),                      2.4),
+    ('divergence',  'Isca as configured (order=4, del^8)',   lambda l: tau_eff_isca(2.4, 4, l),                      2.4),
+    ('vorticity',   'dinosaur (order=2, del^4)',             lambda l: tau_eff_dinosaur(12, 2, l),                   12),
+    ('vorticity',   'SpeedyWeather (power=4, del^8)',        lambda l: tau_eff_speedyweather(4, 4, l)[0],            tau_eff_speedyweather(4, 4, 85)[1]),
+    ('vorticity',   'Isca as configured (order=4, del^8)',   lambda l: tau_eff_isca(2.4, 4, l),                      2.4),
+    ('temperature', 'dinosaur (order=2, del^4)',             lambda l: tau_eff_dinosaur(24, 2, l),                   24),
+    ('temperature', 'SpeedyWeather (power=4, del^8)',        lambda l: tau_eff_speedyweather(4, 4, l)[0],            tau_eff_speedyweather(4, 4, 85)[1]),
+    ('temperature', 'Isca as configured (order=4, del^8)',   lambda l: tau_eff_isca(2.4, 4, l),                      2.4),
+]
+
+print(f"{'field':12s} {'code (order)':38s} {'tau@l=85':>10s}", *[f'tau@l={l}'.rjust(12) for l in wavenumbers])
+for field, label, fn, tau_trunc in configs:
+    vals = [fmt_tau(fn(l)) for l in wavenumbers]
+    print(f"{field:12s} {label:38s} {fmt_tau(tau_trunc):>10s}", *[v.rjust(12) for v in vals])
+""")
+
+code(r"""
+l_range = np.arange(2, 86)
+
+fig, ax = plt.subplots(figsize=(9, 5))
+ax.plot(l_range, [tau_eff_dinosaur(2, 1, l) / 24 for l in l_range],
+        label='dinosaur divergence (del^2, 2h)', color='tab:blue')
+ax.plot(l_range, [tau_eff_dinosaur(12, 2, l) / 24 for l in l_range],
+        label='dinosaur vorticity (del^4, 12h)', color='tab:blue', linestyle='--')
+ax.plot(l_range, [tau_eff_speedyweather(1, 4, l)[0] / 24 for l in l_range],
+        label='SpeedyWeather divergence (del^8)', color='tab:purple')
+ax.plot(l_range, [tau_eff_isca(2.4, 4, l) / 24 for l in l_range],
+        label='Isca as configured (del^8, all fields)', color='tab:green')
+ax.plot(l_range, [tau_eff_isca(2.4, 2, l) / 24 for l in l_range],
+        label='Isca default (del^4, all fields)', color='tab:green', linestyle='--')
+ax.axvline(20, color='gray', lw=0.7, linestyle=':')
+ax.text(21, 2e-2, 'l~20\n(eddy-relevant)', fontsize=8, color='gray')
+ax.set_yscale('log')
+ax.set_xlabel('total wavenumber l')
+ax.set_ylabel('effective e-folding damping timescale [days]')
+ax.set_title('Hyperdiffusion: effective damping timescale vs. wavenumber, T85')
+ax.legend(fontsize=8, loc='upper right')
+ax.grid(alpha=0.3, which='both')
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+**Order dominates over nominal tau.** At the truncation wavenumber (l=85)
+`dinosaur`'s timescales are actually *longer* — nominally weaker — than
+SpeedyWeather's resolution-scaled values, so a naive tau comparison would
+suggest `dinosaur`'s filter is the gentler one. But at l=20 — a plausible
+jet/baroclinic-instability scale — `dinosaur`'s del² divergence filter
+gives a **35-hour** effective e-folding time, while every del⁴/del⁸
+alternative here (SpeedyWeather, Isca default, Isca as configured) gives
+**weeks to years**. At l=10 the gap widens further: `dinosaur` divergence
+still damps on a **5.5-day** timescale, versus **centuries to millennia**
+for the higher-order schemes. Vorticity/temperature show the same pattern,
+just less extremely, since `dinosaur`'s del⁴ there is only one order below
+the del⁸ alternatives rather than three.
+
+This makes the mechanism much more specific than "the filter is too
+strong": `dinosaur`'s divergence filter was deliberately built low-order
+(del²) to reach and kill fast grid-scale/gravity-wave noise near the pole
+— the thing that actually fixed the original instability — but del² isn't
+scale-selective enough to leave l~10-20 alone while doing that. It's
+damping genuine large-scale divergent/ageostrophic motion on a timescale
+comparable to a Jupiter day, which is exactly the kind of motion
+baroclinic eddies need to grow. SpeedyWeather's and Isca's del⁴-del⁸
+divergence filters don't have this problem at any tau tested here, because
+their much steeper wavenumber falloff concentrates the damping almost
+entirely at the truncation scale.
+
+**Refined recommendation**: raise the divergence filter's *order* (del² →
+del⁴ or higher) rather than lengthening its timescale — that keeps
+truncation-scale damping just as aggressive (arguably more so, since a
+higher-order filter can use a *shorter* nominal tau and still leave l~20
+untouched) while removing the collateral damping of eddy-relevant scales.
+Whether this reintroduces the original pole instability that the del²
+choice was fixing is exactly what needs checking, since it's a real
+possibility, not just a strength tweak — a new run
+(`run_lian_showman_t85_iscalike_filter_1000day.py`, matching Isca's
+del⁸/2.4h uniformly across all three fields) is testing this directly;
+results below once it completes.
 """)
 
 md(r"""
@@ -1153,21 +1296,27 @@ relaxation.
 
 ### Speed comparison
 
-All three runs were on this machine's single A40 GPU. Timing pulled from
-each run's own logs (`s/step` includes each run's one-time JIT-compile
-overhead, small relative to the total step count in all three cases).
+`dinosaur` and SpeedyWeather.jl both ran on this machine's single A40 GPU.
+Isca's spectral dycore (Fortran/MPI) has no GPU path, so its number below
+is 32 CPU cores instead — a genuinely different kind of hardware, included
+because it's still the most informative apples-to-apples number available
+(same problem, same resolution, same machine). Timing pulled from each
+run's own logs (`s/step` includes each run's one-time JIT-compile/startup
+overhead, small relative to the total step count in all four cases).
 """)
 
 code(r"""
 import pandas as pd
 
 speed_table = pd.DataFrame([
-    {'run': 'dinosaur, T85',              'dt_s': 300, 'steps': 288_000, 'wall_s': 3_610,  },
-    {'run': 'dinosaur, T213',             'dt_s': 120, 'steps': 720_000, 'wall_s': 63_268, },
-    {'run': 'SpeedyWeather.jl, T85',      'dt_s': 288, 'steps': 300_001, 'wall_s': 49_620, },
+    {'run': 'dinosaur, T85',              'hardware': 'A40 GPU',   'dt_s': 300, 'steps': 288_000, 'wall_s': 3_610,  },
+    {'run': 'dinosaur, T213',             'hardware': 'A40 GPU',   'dt_s': 120, 'steps': 720_000, 'wall_s': 63_268, },
+    {'run': 'SpeedyWeather.jl, T85',      'hardware': 'A40 GPU',   'dt_s': 288, 'steps': 300_001, 'wall_s': 49_620, },
+    {'run': 'Isca, T85',                  'hardware': '32 CPU cores', 'dt_s': 300, 'steps': 5_760, 'wall_s': 1_075.8, },
 ])
 speed_table['wall_hours'] = speed_table['wall_s'] / 3600
 speed_table['s_per_step'] = speed_table['wall_s'] / speed_table['steps']
+speed_table['wall_hours_per_1000days'] = speed_table['s_per_step'] * (1000 * 86400 / speed_table['dt_s']) / 3600
 speed_table
 """)
 
@@ -1185,6 +1334,78 @@ per-step cost (~0.165s) is roughly the same order as `dinosaur`'s own
 resolution — `dinosaur`'s resolution-scaling cost (T85→T213, ~8x per-step,
 ~20x total) is itself worth keeping in mind before pushing either codebase
 much further.
+
+**Isca on 32 CPU cores (~0.187s/step) lands in almost exactly the same
+per-step ballpark as SpeedyWeather.jl on the GPU (~0.165s/step)** — two
+completely different hardware/language stacks (Fortran+MPI/32-core CPU vs.
+Julia+CUDA.jl/GPU) converging on essentially the same wall-clock cost per
+step, both roughly 13-15x slower than `dinosaur`'s JAX/XLA GPU
+implementation at the same resolution. Extrapolated to a 1000-day run at
+this rate, Isca would take ~15 hours — in the same range as SpeedyWeather's
+actual 1000-day run (~13.8 hours) and `dinosaur`'s T213 run (~17.6 hours),
+all dwarfed by `dinosaur`'s own T85 time (~1 hour).
+""")
+
+md(r"""
+### Isca comparison: setup and basic sanity checks
+
+`exp/test_cases/held_suarez/lian_showman_jupiter_t85.py` in the Isca repo
+implements the same Lian-Showman forcing as a new `equilibrium_t_option`
+branch in `hs_forcing.F90` (`newtonian_damping`'s teq dispatch), using a
+closed-form Hermite-cubic evaluation for the log(p) taper rather than a
+linear solve (Fortran has no built-in dense solver readily available here,
+and the taper is a fixed, one-time 4-point Hermite interpolation, so this
+avoids adding a dependency for it). Reuses `rayleigh_damping` unchanged for
+velocity damping (`kf=0`, matching `dinosaur`/SpeedyWeather.jl's choice not
+to apply Rayleigh drag here) — its `kv()` formula was already confirmed
+identical to the other two codebases' back in section 8's config audit.
+Jupiter constants (`radius`, `omega`, `grav`, `kappa`, `rdgas`) set via
+`constants_nml`, matching `scales.py`/`jupiter_constants.jl` exactly;
+`reference_sea_level_press`\ =\ 25 bar matches `dinosaur`/SpeedyWeather.jl's
+`p0`. T85/60 levels, `dt_atmos`\ =\ 300s (same as `dinosaur`'s T85 run).
+
+Only run for 20 days here (this was primarily the speed benchmark above,
+not a converged dynamical comparison — a 1000-day run would cost Isca
+~15 hours of CPU time per the extrapolation above, versus `dinosaur`'s ~1
+hour, so wasn't repeated at full length). Sanity-checked directly from the
+saved output rather than just a clean exit:
+""")
+
+code(r"""
+isca = xr.open_dataset(
+    '../../../../../isca_data/lian_showman_jupiter_t85/run0001/atmos_daily.nc',
+    decode_times=False,
+)
+print('grid:', isca.sizes['lon'], 'x', isca.sizes['lat'], '(matches dinosaur/SpeedyWeather.jl T85 output exactly)')
+print('all finite: temp =', bool(np.isfinite(isca['temp'].values).all()),
+      ', ucomp =', bool(np.isfinite(isca['ucomp'].values).all()),
+      ', teq =', bool(np.isfinite(isca['teq'].values).all()))
+
+t_day20 = isca['temp'].isel(time=-1)
+teq_day20 = isca['teq'].isel(time=-1)
+p_top, p_bot = float(isca.pfull.isel(pfull=0)), float(isca.pfull.isel(pfull=-1))
+print(f"T[top level, p={p_top:.0f} hPa]: mean={float(t_day20.isel(pfull=0).mean()):.1f} K "
+      f"(Teq there: {float(teq_day20.isel(pfull=0).mean()):.1f} K, target is const_t=140K)")
+print(f"T[bottom level, p={p_bot:.0f} hPa]: mean={float(t_day20.isel(pfull=-1).mean()):.1f} K "
+      f"(Teq there: {float(teq_day20.isel(pfull=-1).mean()):.1f} K)")
+""")
+
+md(r"""
+Grid matches, everything is finite, and the equilibrium-temperature field
+itself already shows the right structure (top-level Teq sitting right at
+`const_t`\ =\ 140K, bottom-level Teq in the ~400K range, matching the same
+formula's boundary values checked analytically in section 8's `T -
+Teq`/consistency-check work above). Actual temperature is still far from
+Teq at day 20, as expected — 20 days is half of one free-atmosphere
+relaxation timescale (40 days) and 5% of the deep timescale (400 days), so
+this is captured mid-spin-up from its initial condition, not anywhere near
+equilibrium. **This means the day-20 eddy-KE fraction here (~4.2%) is not
+comparable to the day-1000 fractions quoted above for `dinosaur`/
+SpeedyWeather.jl** — it reflects early transient adjustment, not an
+equilibrated turbulent state, and shouldn't be read as a fourth data point
+on that question. The speed comparison above is the meaningful result from
+this run; a real dynamical comparison would need Isca run out to
+day ~1000 like the other two.
 """)
 
 # ---------------------------------------------------------------------------
