@@ -1163,17 +1163,65 @@ divergence filters don't have this problem at any tau tested here, because
 their much steeper wavenumber falloff concentrates the damping almost
 entirely at the truncation scale.
 
-**Refined recommendation**: raise the divergence filter's *order* (del² →
-del⁴ or higher) rather than lengthening its timescale — that keeps
-truncation-scale damping just as aggressive (arguably more so, since a
-higher-order filter can use a *shorter* nominal tau and still leave l~20
-untouched) while removing the collateral damping of eddy-relevant scales.
-Whether this reintroduces the original pole instability that the del²
-choice was fixing is exactly what needs checking, since it's a real
-possibility, not just a strength tweak — a new run
-(`run_lian_showman_t85_iscalike_filter_1000day.py`, matching Isca's
-del⁸/2.4h uniformly across all three fields) is testing this directly;
-results below once it completes.
+**Refined recommendation (tested below): raise the divergence filter's
+*order* (del² → del⁴ or higher) rather than lengthening its timescale** —
+that keeps truncation-scale damping just as aggressive (arguably more so,
+since a higher-order filter can use a *shorter* nominal tau and still
+leave l~20 untouched) while removing the collateral damping of
+eddy-relevant scales.
+""")
+
+code(r"""
+iscalike = load_run('lian_showman_t85_iscalike_filter_1000day')
+iscalike_ke = iscalike['total_kinetic_energy'].values
+print('all finite:', bool(np.isfinite(iscalike_ke).all()))
+print(f"KE: day 10={iscalike_ke[0]:.2f}, day 200={iscalike_ke[19]:.2f}, "
+      f"day 500={iscalike_ke[49]:.2f}, day 1000={iscalike_ke[-1]:.2f}")
+
+u_il = iscalike['u'].isel(time=-1)
+v_il = iscalike['v'].isel(time=-1)
+u_il_bar, v_il_bar = u_il.mean('lon'), v_il.mean('lon')
+zke_il = float((0.5 * (u_il_bar**2 + v_il_bar**2)).sum().compute())
+eke_il = float((0.5 * ((u_il - u_il_bar)**2 + (v_il - v_il_bar)**2)).mean('lon').sum().compute())
+print(f"day 1000: zonal-mean KE={zke_il:.2f}, eddy KE={eke_il:.4f}, "
+      f"eddy fraction={eke_il / (zke_il + eke_il):.6f}")
+
+eke_by_lat_il = (0.5 * ((u_il - u_il_bar)**2 + (v_il - v_il_bar)**2)).mean('lon').sum('level').compute().values
+pole_j = int(np.argmax(np.abs(iscalike.lat.values)))
+eq_j = int(np.argmin(np.abs(iscalike.lat.values)))
+print(f"pole/equator eddy-KE ratio: {eke_by_lat_il[pole_j] / eke_by_lat_il[eq_j]:.4f} "
+      f"(fixed per-field reference: 0.025)")
+""")
+
+md(r"""
+**Stable — but the hypothesis was wrong.** No pole instability reintroduced
+(pole/equator eddy-KE ratio ~0.0004, if anything even better-behaved than
+the per-field reference's 0.025), so raising the order to del⁸ is at least
+as safe as the original del² choice. But **eddy KE is still ~0.003% of
+total at day 1000 — essentially unchanged from the per-field reference's
+0.0003%**, not the meaningful pickup the wavenumber analysis predicted.
+Worse (or rather, more informative): its total-KE trajectory is nearly
+*identical* to the per-field reference's, day for day (72.3 vs. 73.1 at
+day 1000, tracking within ~1% the whole way) — both runs settle into what
+looks like the same laminar, purely-zonal-mean equilibrium circulation by
+day ~200 and stay there.
+
+That's a real, useful negative result: **removing the low-order
+divergence filter's collateral damping at eddy-relevant wavenumbers did
+not unlock eddy growth**, which means the earlier diagnosis was
+incomplete. Since T85's zonal-mean state barely changes at all between two
+very differently-shaped diffusion operators, hyperdiffusion order likely
+isn't the binding constraint here after all — a more likely explanation,
+consistent with section 4's finding that T213 (same *low-order* per-field
+filter as the original T85 reference, just finer resolution) does
+eventually develop real jet-flank eddy activity after day ~650, is that
+T85's horizontal resolution itself doesn't resolve whatever the
+fastest-growing unstable mode is for this forcing (`dTy`, rotation rate,
+static stability), independent of how it's filtered. The hyperdiffusion
+order finding above is still correct and worth keeping in mind for future
+filter tuning (and rules out "the timescales are too aggressive" as the
+story), but it isn't, on its own, why T85 stays laminar — that looks more
+like a genuine resolution question now.
 """)
 
 md(r"""
@@ -1558,16 +1606,25 @@ md(r"""
   Robert-filter structural-damping hypothesis (section 6) is now less
   likely to be the primary explanation, given a much simpler filter-
   architecture fix worked without touching the time-stepping scheme at all.
-- **Not yet tuned for Jupiter, and now a quantified problem, not just a
-  caveat**: the per-field filter's timescales (div 2h / vor 12h / temp 24h)
-  are SPEEDY's literal Earth-calibrated defaults, not re-derived for
-  Jupiter's ~2.4x faster rotation. Section 8's consistency checks found
-  `dinosaur` T85's eddy KE is ~0.0003% of total KE at day 1000 (essentially
-  perfectly axisymmetric flow) versus SpeedyWeather.jl's ~19% — the filter
-  looks like it's suppressing essentially all baroclinic/eddy activity at
-  T85, not just the original runaway mode near the pole. Loosening it
-  (especially the divergence timescale) and re-checking stability is the
-  natural next step.
+- **T85's near-zero eddy KE (~0.0003% of total, vs. SpeedyWeather.jl's
+  ~19%) is not explained by hyperdiffusion order after all — tested and
+  ruled out.** Section 8 found `dinosaur`'s per-field divergence filter
+  (del², 2h) is far less scale-selective than SpeedyWeather's/Isca's del⁴-
+  del⁸ schemes, damping l~20 (eddy-relevant) motion on a ~1.5-day
+  timescale where the higher-order alternatives leave it untouched for
+  centuries — a real, quantified difference. But re-running T85 with a
+  uniform del⁸ filter (matching Isca's configuration, removing that
+  collateral damping entirely) produced an almost *identical* KE
+  trajectory and still ~0.003% eddy KE at day 1000 — stable, but no eddy
+  pickup at all. So the low-order divergence filter isn't the (sole) cause
+  of T85 staying laminar. Given T213 (same low-order filter as the
+  original T85 run, just finer resolution) does eventually grow real
+  jet-flank eddies after day ~650 (see below), resolution itself — not
+  filter choice — now looks like the more likely binding constraint on
+  whether T85 can support this instability at all. Worth testing directly
+  (e.g. a filter-order sweep at T213, or an even coarser truncation) before
+  concluding that, but it's the leading explanation given the evidence so
+  far.
 - **T213 retest: the original pole-concentrated failure is gone, but not a
   clean "fully fixed" story** (section 4 addendum) — the fastest-crashing
   configuration before (day ~200-250) now runs the full 1000 days finite,
