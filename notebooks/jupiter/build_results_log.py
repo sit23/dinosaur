@@ -1644,6 +1644,44 @@ print(f"Isca, T85 (10-day-mean fields, day 1000): zonal-mean KE={isca_zke:.2f}, 
       f"eddy KE={isca_eke:.4f}, eddy fraction={isca_eke / (isca_zke + isca_eke):.6f}")
 """)
 
+md(r"""
+**Caveat resolved directly**, rather than left open: continued the run 30
+more days from its final (day 1000) restart, this time with instantaneous
+daily snapshots (`time_avg=False`, confirmed via `cell_methods='time:
+point'` in the saved file) instead of 10-day means, specifically to check
+whether the near-zero eddy-KE result above was a averaging artifact.
+""")
+
+code(r"""
+isca_snap = xr.open_dataset(
+    '../../../../../isca_data/lian_showman_jupiter_t85_1000day_snapshot30/run0001/atmos_daily_snapshot.nc',
+    decode_times=False,
+)
+print('all finite:', bool(np.isfinite(isca_snap['temp'].values).all()))
+
+for ti in [0, 9, 19, 29]:
+    u = isca_snap['ucomp'].isel(time=ti)
+    v = isca_snap['vcomp'].isel(time=ti)
+    u_bar, v_bar = u.mean('lon'), v.mean('lon')
+    zke = float((0.5 * (u_bar**2 + v_bar**2)).sum())
+    eke = float((0.5 * ((u - u_bar)**2 + (v - v_bar)**2)).mean('lon').sum())
+    print(f"day {1001 + ti}: zonal-mean KE={zke:.2f}, eddy KE={eke:.4f}, "
+          f"eddy fraction={eke / (zke + eke):.6f}")
+""")
+
+md(r"""
+**It wasn't an artifact.** True instantaneous snapshots give an eddy-KE
+fraction of ~0.02-0.03% — about 5-10x higher than the 10-day-mean estimate
+(consistent with some transient signal being smoothed out by the running
+mean, as suspected), but still two to three orders of magnitude below
+SpeedyWeather.jl's ~19%, and squarely in the same "near-zero" regime as
+both `dinosaur` configurations. This closes the gap flagged earlier —
+Isca's near-zero eddy activity at T85 is real, not a diagnostic artifact,
+strengthening the section 9 finding that resolution (not codebase-specific
+behavior) is the more likely explanation for T85 staying laminar across
+every one of these properly-initialized setups.
+""")
+
 code(r"""
 # --- extend the day-800-1000 zonal-mean comparison with Isca T85 ---
 window = isca_1000.time.values >= (isca_1000.time.values.max() - 200)
