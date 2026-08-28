@@ -1595,6 +1595,156 @@ SpeedyWeather's is consistent with Isca also starting from a sane
 difference — not surprising in hindsight, given this correction.
 """)
 
+md(r"""
+### Isca, T85: the full 1000-day run
+
+The full run (`lian_showman_jupiter_t85_1000day.py`, 20 restart segments
+of 50 days each) has completed — ~14.1 hours wall clock on 32 cores, close
+to the ~14.9 hour extrapolation from the 20-day speed benchmark. Loading
+all 20 segments together for the same day-800-1000-mean comparison used
+for `dinosaur`/SpeedyWeather.jl above.
+""")
+
+code(r"""
+isca_files = sorted(glob.glob('../../../../../isca_data/lian_showman_jupiter_t85_1000day/run*/atmos_10day.nc'))
+isca_1000 = xr.concat([xr.open_dataset(f, decode_times=False) for f in isca_files], dim='time').sortby('time')
+isca_1000 = isca_1000.assign_coords(time=('time', isca_1000.time.values - float(isca_1000.time.min()) + 10))
+
+print('all finite: temp =', bool(np.isfinite(isca_1000['temp'].values).all()),
+      ', ucomp =', bool(np.isfinite(isca_1000['ucomp'].values).all()))
+print('n snapshots:', isca_1000.sizes['time'], ' days:', float(isca_1000.time.min()), '-', float(isca_1000.time.max()))
+
+isca_ke_proxy = (0.5 * (isca_1000['ucomp']**2 + isca_1000['vcomp']**2)).mean(['lon', 'lat', 'pfull']).compute()
+for d in [10, 100, 200, 500, 800, 1000]:
+    idx = int(np.argmin(np.abs(isca_1000.time.values - d)))
+    print(f"day~{d}: domain-mean KE proxy = {float(isca_ke_proxy.isel(time=idx)):.4f}")
+""")
+
+md(r"""
+Finite throughout, and the same qualitative shape as `dinosaur`'s and
+SpeedyWeather.jl's own KE trajectories — a rapid rise over the first
+~100-200 days, then a near-plateau out to day 1000. Numbers aren't
+directly comparable across codes (different KE normalizations/diagnostics)
+but the *shape* is consistent with a genuinely converged run, not a still-
+transient one.
+""")
+
+code(r"""
+# NOTE: Isca's saved fields here are 10-day *time means* (cell_methods='time: mean',
+# average_DT=10 days in the file) -- unlike dinosaur's and SpeedyWeather.jl's instantaneous
+# snapshots. A 10-day running mean will substantially cancel any traveling/transient eddy
+# signal with a period shorter than ~10 days, so this number is *not* directly comparable
+# to the snapshot-based eddy-KE fractions above -- flagged explicitly, not glossed over.
+isca_u_last = isca_1000['ucomp'].isel(time=-1)
+isca_v_last = isca_1000['vcomp'].isel(time=-1)
+isca_u_bar, isca_v_bar = isca_u_last.mean('lon'), isca_v_last.mean('lon')
+isca_zke = float((0.5 * (isca_u_bar**2 + isca_v_bar**2)).sum().compute())
+isca_eke = float((0.5 * ((isca_u_last - isca_u_bar)**2 + (isca_v_last - isca_v_bar)**2)).mean('lon').sum().compute())
+print(f"Isca, T85 (10-day-mean fields, day 1000): zonal-mean KE={isca_zke:.2f}, "
+      f"eddy KE={isca_eke:.4f}, eddy fraction={isca_eke / (isca_zke + isca_eke):.6f}")
+""")
+
+code(r"""
+# --- extend the day-800-1000 zonal-mean comparison with Isca T85 ---
+window = isca_1000.time.values >= (isca_1000.time.values.max() - 200)
+sub = isca_1000.isel(time=window)
+isca_sigma_1000 = isca_1000.pfull.values * 100.0 / 25e5
+isca_lat_1000 = isca_1000.lat.values
+isca_u_1000 = sub['ucomp'].mean(['lon', 'time']).compute()
+isca_temp_1000 = sub['temp'].mean(['lon', 'time']).compute()
+isca_ps_1000 = sub['ps'].mean('time').compute()
+isca_p_1000 = isca_sigma_1000[:, None] * isca_ps_1000.mean('lon').values[None, :]
+isca_teq_1000 = lian_showman_teq(isca_p_1000, np.deg2rad(isca_lat_1000)[None, :])
+
+rows4 = rows + [('Isca, T85', isca_lat_1000, isca_sigma_1000, isca_u_1000.values, isca_temp_1000.values, isca_teq_1000)]
+
+u_max4 = max(np.nanmax(np.abs(r[3])) for r in rows4)
+t_min4 = min(np.nanmin(r[4]) for r in rows4)
+t_max4 = max(np.nanmax(r[4]) for r in rows4)
+teq_min4 = min(np.nanmin(r[5]) for r in rows4)
+teq_max4 = max(np.nanmax(r[5]) for r in rows4)
+sigma_min4 = min(np.min(r[2]) for r in rows4)
+sigma_max4 = max(np.max(r[2]) for r in rows4)
+diff_max4 = max(np.nanmax(np.abs(r[4] - r[5])) for r in rows4)
+
+fig, axes = plt.subplots(4, 4, figsize=(19, 16), sharex=True)
+for row_idx, (label, lat, sigma, u, temp, teq) in enumerate(rows4):
+    panels = [
+        (u, 'RdBu_r', -u_max4, u_max4),
+        (temp, 'inferno', t_min4, t_max4),
+        (teq, 'inferno', teq_min4, teq_max4),
+        (temp - teq, 'RdBu_r', -diff_max4, diff_max4),
+    ]
+    for col_idx, (field, cmap, vmin, vmax) in enumerate(panels):
+        ax = axes[row_idx, col_idx]
+        pcm = ax.pcolormesh(lat, sigma, field, cmap=cmap, vmin=vmin, vmax=vmax, shading='auto')
+        ax.set_ylim(sigma_max4, sigma_min4)
+        if row_idx == 0:
+            ax.set_title(col_titles[col_idx])
+        if col_idx == 0:
+            ax.set_ylabel(f'{label}\nsigma')
+        if row_idx == 3:
+            ax.set_xlabel('latitude [deg]')
+        fig.colorbar(pcm, ax=ax, shrink=0.85)
+
+fig.suptitle('Adding Isca, T85 (days 800-1000 mean) to the comparison', y=1.005)
+plt.tight_layout()
+plt.show()
+""")
+
+code(r"""
+speed_table.loc[len(speed_table)] = {
+    'run': 'Isca, T85 (full 1000 days)', 'hardware': '32 CPU cores',
+    'dt_s': 300, 'steps': 288_000, 'wall_s': 50_783,
+    'wall_hours': 50_783 / 3600, 's_per_step': 50_783 / 288_000,
+    'wall_hours_per_1000days': 50_783 / 3600,
+}
+speed_table
+""")
+
+md(r"""
+**Zonal-mean structure: Isca looks like `dinosaur`, not SpeedyWeather.jl.**
+Weak, smooth zonal-mean `u` with no jet structure, temperature sitting
+close to Teq everywhere — the same qualitative picture as both `dinosaur`
+rows, not SpeedyWeather's banded jets and structured T-Teq residual.
+Consistent with the day-20 comparison above and with the (caveated) eddy
+KE fraction: essentially zero, matching `dinosaur`'s ~0.0003%/~0.003%
+rather than SpeedyWeather's ~19%.
+
+**This reframes the whole investigation.** The original question was "why
+does `dinosaur` suppress eddies that SpeedyWeather.jl develops" — treating
+SpeedyWeather's ~19% eddy KE as the expected/correct behavior and
+`dinosaur` as the anomaly. **Three independently-implemented
+configurations now agree on near-zero eddy KE at T85 for this exact
+forcing** (`dinosaur`'s original per-field filter, `dinosaur`'s del⁸
+Isca-like filter, and Isca's own spectral core) — and the *one* codebase
+that disagrees, SpeedyWeather.jl, is the one just found to be integrating
+from a badly wrong, Earth-shaped initial condition. That doesn't prove
+SpeedyWeather's eddy activity is purely an initial-condition artifact —
+its eddy-KE number is from day 1000, ~25 free-atmosphere relaxation
+timescales past initialization, plenty of time to forget a bad start
+thermally — but the balance of evidence has shifted: **it's now at least
+as plausible that SpeedyWeather is the outlier because of its IC bug as it
+is that `dinosaur`/Isca are both somehow suppressing real physics.** The
+hyperdiffusion-order investigation earlier in this section, while a
+real and correct finding about relative filter scale-selectivity, turned
+out not to be the answer either (the del⁸ retest didn't produce eddies).
+
+**The decisive next step is a clean SpeedyWeather.jl re-run** from a
+genuinely isothermal/Jupiter-consistent initial condition (matching
+`dinosaur`'s `isothermal_rest_atmosphere` approach), not yet done. If its
+eddy KE fraction collapses toward `dinosaur`/Isca's near-zero level from a
+sane start, that settles this cleanly: T85 just doesn't support this
+instability for this forcing, on any of the three codebases, and the
+original "polar instability" investigation this notebook started from was
+actually chasing an artifact-driven outlier rather than something
+`dinosaur`-specific. If SpeedyWeather's eddy activity persists even from a
+clean start, that would instead point back at some other genuine
+structural difference (time-stepping scheme, grid type) worth pinning
+down. Either way, this is a more informative and better-defined question
+than where section 8 started.
+""")
+
 # ---------------------------------------------------------------------------
 md(r"""
 ## 9. Open questions / next steps
@@ -1606,25 +1756,33 @@ md(r"""
   Robert-filter structural-damping hypothesis (section 6) is now less
   likely to be the primary explanation, given a much simpler filter-
   architecture fix worked without touching the time-stepping scheme at all.
-- **T85's near-zero eddy KE (~0.0003% of total, vs. SpeedyWeather.jl's
-  ~19%) is not explained by hyperdiffusion order after all — tested and
-  ruled out.** Section 8 found `dinosaur`'s per-field divergence filter
-  (del², 2h) is far less scale-selective than SpeedyWeather's/Isca's del⁴-
-  del⁸ schemes, damping l~20 (eddy-relevant) motion on a ~1.5-day
-  timescale where the higher-order alternatives leave it untouched for
-  centuries — a real, quantified difference. But re-running T85 with a
-  uniform del⁸ filter (matching Isca's configuration, removing that
-  collateral damping entirely) produced an almost *identical* KE
-  trajectory and still ~0.003% eddy KE at day 1000 — stable, but no eddy
-  pickup at all. So the low-order divergence filter isn't the (sole) cause
-  of T85 staying laminar. Given T213 (same low-order filter as the
-  original T85 run, just finer resolution) does eventually grow real
-  jet-flank eddies after day ~650 (see below), resolution itself — not
-  filter choice — now looks like the more likely binding constraint on
-  whether T85 can support this instability at all. Worth testing directly
-  (e.g. a filter-order sweep at T213, or an even coarser truncation) before
-  concluding that, but it's the leading explanation given the evidence so
-  far.
+- **Biggest open question now: is T85's near-zero eddy KE actually the
+  anomaly, or is SpeedyWeather.jl's ~19% the anomaly?** Three
+  independently-implemented setups — `dinosaur`'s original per-field
+  filter, `dinosaur`'s del⁸ Isca-like filter, and Isca's own spectral core
+  — all now agree on near-zero eddy KE at T85 for identical Lian-Showman
+  forcing. The one outlier, SpeedyWeather.jl, was found to be integrating
+  from a badly wrong, Earth-Jablonowski-shaped initial condition (never
+  adapted for Jupiter). The investigation started from the premise that
+  SpeedyWeather's eddy activity was the expected/correct behavior and
+  `dinosaur` was suppressing it — that premise is now genuinely in
+  question. **Decisive next step: re-run SpeedyWeather.jl from a clean,
+  isothermal/Jupiter-consistent initial condition** and see whether its
+  eddy KE collapses toward the other three's near-zero level or persists.
+  Not yet done.
+- **T85's near-zero eddy KE is not explained by hyperdiffusion order —
+  tested and ruled out.** `dinosaur`'s per-field divergence filter (del²,
+  2h) is far less scale-selective than SpeedyWeather's/Isca's del⁴-del⁸
+  schemes, damping l~20 (eddy-relevant) motion on a ~1.5-day timescale
+  where the higher-order alternatives leave it untouched for centuries — a
+  real, quantified difference (still worth keeping in mind for future
+  filter tuning). But re-running T85 with a uniform del⁸ filter (matching
+  Isca's configuration, removing that collateral damping entirely)
+  produced an almost *identical* KE trajectory and still ~0.003% eddy KE
+  at day 1000 — stable, but no eddy pickup at all. Combined with the
+  finding above, resolution/genuine-physics now looks like a more likely
+  explanation than filter choice for why T85 stays laminar across every
+  properly-initialized codebase tried.
 - **T213 retest: the original pole-concentrated failure is gone, but not a
   clean "fully fixed" story** (section 4 addendum) — the fastest-crashing
   configuration before (day ~200-250) now runs the full 1000 days finite,
@@ -1643,9 +1801,16 @@ md(r"""
   run completed with no pole-instability signature at any point checked
   (pole/equator eddy-KE ratio ~0.007, even better than `dinosaur`'s fixed
   run) — but domain KE was still gently rising at day 1000, not yet fully
-  converged. Plausibly ordinary physical spin-up given `LianShowman`'s
-  400-day deep-relaxation timescale rather than a second instability, but
-  worth a longer run to confirm full convergence before calling it settled.
+  converged, and its initial condition was subsequently found to be badly
+  wrong for Jupiter (see the bullet above and section 8's day-20
+  correction) — treat the "still rising KE" observation as possibly
+  contaminated by slow adjustment from that bad start, not confirmed
+  ordinary physical spin-up as originally assumed.
+- Isca comparison (section 8): both the 20-day speed benchmark and the
+  full 1000-day dynamical run completed successfully — 32 CPU cores land
+  in the same per-step ballpark as SpeedyWeather.jl's GPU run, and its
+  zonal-mean structure/eddy-KE at day 1000 matches `dinosaur`'s rather
+  than SpeedyWeather.jl's (see the reframing bullet above).
 - Stephen's stated longer-term goal — a 1000-day run at the higher T213
   resolution on `dinosaur` — is now complete and confirmed stable.
 - Follow-up: neither `dinosaur` nor SpeedyWeather.jl currently stop early
