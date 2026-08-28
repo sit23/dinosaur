@@ -1747,7 +1747,179 @@ than where section 8 started.
 
 # ---------------------------------------------------------------------------
 md(r"""
-## 9. Open questions / next steps
+## 9. Checking against Lian & Showman (2008) directly
+
+Re-read the source paper (`papers/2008-Deep_jets_on_gas-giant_planets.pdf`
+in the `google_dinosaur` repo) closely, focusing on numerical details, to
+check our `LianShowmanForcing` port against it and to compare our results
+directly against the paper's own Figure 3.
+
+### Numerical details in the paper
+
+- **Model**: MITgcm, hydrostatic primitive equations in *pressure*
+  coordinates (we use sigma — a different vertical coordinate, but the
+  physics/forcing translate directly).
+- **Resolution**: their production Jupiter-parameter runs use
+  **512×256 (0.703125°), 22-30 vertical layers**, log-spaced from 0.033 bar
+  to the basal pressure. **They explicitly tried 256×128 — our exact T85
+  output resolution — and rejected it**: "simulations with Jupiter
+  parameters and a lower horizontal resolution of 256×128 exhibited much
+  weaker eddy activity because they inadequately resolved the deformation
+  radius; such a low resolution is therefore insufficient for resolving
+  baroclinic instabilities on Jupiter, and these simulations are not shown
+  here." This is a direct, independent, paper-stated confirmation of
+  section 8's resolution hypothesis — not just consistent with it, the
+  paper's own authors hit and abandoned the exact same resolution for the
+  exact same reason.
+- **Physical constants**: `a=71492 km`, `Ω=1.7585e-4 /s`,
+  `cp=13000 J/K/kg`, `κ=0.29`, `g=22.88 m/s²` — exactly matching
+  `scales.py`/`jupiter_constants.jl`/`constants_nml` across all three of
+  our codebases. No discrepancy here.
+- **Relaxation timescales**: 40 days (shallow, matches our `ka`) and
+  400 days (weak deep damping "to help maintain numerical stability",
+  matches our `ks`). No discrepancy.
+- **Filtering**: "no explicit viscosity, but a fourth-order Shapiro filter
+  (analogous to eighth-order hyperviscosity) and zonal polar filter" — much
+  closer to SpeedyWeather's/Isca's higher-order approach (section 9 [sic,
+  section 8]'s hyperdiffusion comparison) than `dinosaur`'s original
+  del²-divergence-heavy per-field filter.
+- **Initial condition**: "no winds... temperature structure equal to
+  θref with the addition of a weak (~10⁻⁴ K) thermal perturbation to break
+  the longitudinal symmetry" — an isothermal-rest start with a tiny
+  explicit seed, matching `dinosaur`'s `isothermal_rest_atmosphere`
+  approach (and the just-launched clean SpeedyWeather.jl re-run), not the
+  Earth-Jablonowski state the original SpeedyWeather.jl run used.
+
+### Two real discrepancies found in `LianShowmanForcing`
+
+1. **Only mode A was ever implemented.** The paper tests three forcing
+   patterns (`δθ(φ,p)`, Eq. (6)/Fig. 2): mode A (`θ·cos²(lat)`, smooth,
+   hot equator/cold poles — what every run this session has used, with
+   `θ=8K` matching the paper's mode-A/C amplitude exactly), mode B
+   (`θ·cos²(8·lat)` for `|lat|<78.75°`, else 0 — alternating hot/cold
+   bands, `θ=2.6K`), and mode C (`θ·(1-cos²(lat))`, opposite sign to A).
+   **Mode B is the case that produces Jupiter's equatorial superrotation
+   and violates the barotropic/Charney-Stern stability criteria** — mode A
+   does neither. Added `mode='A'|'B'|'C'` to `LianShowmanForcing`.
+2. **`δθ` was never confined to the forced layer.** The paper is explicit
+   that the perturbation amplitude "θ is constant... at `p≤pT` and zero at
+   `p>pT`" — i.e. the deep atmosphere's *target* temperature has no
+   latitudinal structure at all; only the shallow layer's does. Our port
+   had been adding `dTy·cos²(lat)` at *every* pressure level unconditionally
+   — meaning every run so far, including the T85/T213 reference cases, has
+   been forcing the whole column's target temperature with a lateral
+   gradient, not genuinely "shallow forcing" as the paper defines and
+   depends on for its deep-jets-from-shallow-forcing result. Added
+   `p_forcing_top` (used at 10 bar, the paper's own dashed-line pressure in
+   Fig. 3, for the new mode-B run below) to confine it properly; left as
+   `None`/unconfined by default so the already-completed mode-A runs are
+   unaffected and remain reproducible.
+
+One further, unresolved discrepancy worth flagging: Fig. 3's dashed line
+(pT=10 bar) sits well above the bottom of their domain, with "ten times as
+much mass" below it as above — implying a bottom pressure around ~100 bar
+for their primary Jupiter runs, not the 25 bar `dinosaur`/SpeedyWeather.jl/
+Isca have used throughout this session (25 bar was chosen as the *low* end
+of the paper's own stated 25-1000 bar exploration range, not their actual
+main-case value). Not corrected here — would need a new run to check its
+effect — but worth keeping in mind.
+""")
+
+md(r"""
+### Direct comparison to Figure 3
+
+Figure 3 shows mode-A zonal-mean zonal wind at 24, 278, 347, and 1157 Earth
+days. Reproducing the same style (log-pressure y-axis in bar, matched
+diverging color scale, dashed line at their pT=10 bar) using our own
+mode-A T85 and T213 reference runs, at the closest available saved times
+(10-day cadence, so day 20/280/350/1000 rather than 24/278/347/1157):
+""")
+
+code(r"""
+target_days = [24, 278, 347, 1000]  # paper: 24, 278, 347, 1157 (1157 unavailable past our 1000-day runs)
+labels = ['24d (paper) / ~20d (ours)', '278d', '347d/350d', '1157d (paper) / 1000d (ours)']
+
+fig, axes = plt.subplots(2, 4, figsize=(20, 9), sharey=True)
+
+for row_idx, (ds, name) in enumerate([(fixed, 'dinosaur T85'), (t213_fixed, 'dinosaur T213')]):
+    sigma = ds.level.values
+    lat_ = ds.lat.values
+    ps_mean = float(ds['surface_pressure'].mean())  # Pa, ~25 bar
+    p_bar = sigma * ps_mean / 1e5  # bar
+
+    for col_idx, td in enumerate(target_days):
+        idx = int(np.argmin(np.abs(ds.time.values - td)))
+        actual_day = int(ds.time.values[idx])
+        u = ds['u'].isel(time=idx).mean('lon').compute().values  # (level, lat)
+        ax = axes[row_idx, col_idx]
+        vmax = max(np.abs(np.nanmin(u)), np.abs(np.nanmax(u)), 1.0)
+        pcm = ax.pcolormesh(lat_, p_bar, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+        ax.set_yscale('log')
+        ax.invert_yaxis()
+        ax.axhline(10, color='k', linestyle='--', lw=1)  # paper's pT for the main Jupiter runs
+        if row_idx == 0:
+            ax.set_title(f'{labels[col_idx]}\n(actual day {actual_day})')
+        if col_idx == 0:
+            ax.set_ylabel(f'{name}\npressure [bar]')
+        if row_idx == 1:
+            ax.set_xlabel('latitude [deg]')
+        fig.colorbar(pcm, ax=ax, shrink=0.85, label='u [m/s]')
+
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+**A dramatic, unambiguous divergence.** In the paper's Fig. 3, the flow
+starts wide and smooth (panel a, day 24) but *breaks up* into numerous
+narrow mid-latitude jets by day 278-347 (panels b-c), then develops deep
+structure by day 1157 (panel d) — the whole point of the figure. **Our
+simulations never do this.** At every single time checked, from day 20 to
+day 1000, both T85 and T213 show essentially the *same* smooth, single
+two-lobed pattern the paper shows only fleetingly at day 24, just growing
+slowly in magnitude — not breaking up into multiple jets at any point.
+T213 shows a faint hint of extra structure right at the equator by day
+1000 (consistent with section 4's finding of late jet-flank eddies there),
+but nothing remotely like the paper's rapid multi-jet transition.
+
+This lines up with everything else in this section: our simulations are
+stuck in the pre-breakup transient regime the paper describes at its
+*earliest* snapshot, and the paper's own text explains why — 256×128 (T85)
+is a resolution they explicitly found insufficient to resolve the
+deformation radius and support baroclinic instability at real Jupiter
+parameters. T213 is finer but still likely well short of their production
+512×256, which is consistent with T213 only showing the faintest hint of
+the transition rather than the real thing. The `p_forcing_top`/deep-mass
+discrepancies above are plausible *additional* contributors but the
+resolution gap, independently confirmed by the paper's own text, looks
+like the primary explanation.
+""")
+
+md(r"""
+### Mode B: implementation and a new run
+
+`mode='B'` and `p_forcing_top=10 bar` (matching the paper's Fig. 3 dashed
+line) were added to `LianShowmanForcing` and verified directly against the
+analytic formula before launching anything: the banded `cos²(8·lat)`
+pattern oscillates correctly between the background value and
+`+dTy` within `|lat|<78.75°`, and the deep layer (`p>p_forcing_top`) is
+exactly latitude-independent (zero perturbation), confirming the
+confinement works as intended.
+
+A new T85 run (`run_lian_showman_modeB_t85_1000day.py`) is in progress —
+same grid/timestep/filter as the working mode-A T85 reference case, so the
+forcing pattern is the only intentional difference. Given the resolution
+finding above, low expectations are warranted: if 256×128 can't resolve
+mode-A's baroclinic instability, there's no particular reason mode B's
+finer-scale (8x higher zonal wavenumber) forcing pattern would fare
+better — if anything, the higher-wavenumber forcing seems more likely to
+need *more* resolution, not less, to be properly resolved. Results and,
+if this looks promising, a T213 follow-up, to come once it completes.
+""")
+
+# ---------------------------------------------------------------------------
+md(r"""
+## 10. Open questions / next steps
 
 - **T85 pole instability: fixed** (section 3.5) — per-field hyperdiffusion
   (aggressive divergence-specific del² damping, SPEEDY/jax-gcm style)
