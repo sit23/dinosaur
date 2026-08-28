@@ -587,6 +587,12 @@ def run_integration_chunked(
   up to `checkpoint_every` of simulated time); checkpoints and chunk output
   files are only written after a chunk fully completes.
 
+  If the model state goes non-finite (NaN/Inf) partway through, this stops
+  and raises `FloatingPointError` after that chunk's diagnostics/checkpoint
+  are written (rather than silently continuing to burn compute on a
+  NaN-contaminated trajectory, which JAX does not raise on by default) --
+  checked once per chunk, not every step.
+
   Output layout in `output_dir`:
     `{exp_name}_chunk_0000.nc`, `{exp_name}_chunk_0001.nc`, ... -- one
       netCDF file of diagnostics per completed chunk, sampled every
@@ -789,6 +795,17 @@ def run_integration_chunked(
     meta['chunks_completed'] = chunk_index + 1
     save_checkpoint(checkpoint_path, state, meta)
 
+    if not _all_finite(state):
+      raise FloatingPointError(
+          f'Non-finite value(s) detected in model state after chunk '
+          f'{chunk_index + 1}/{n_chunks} '
+          f'({(chunk_index + 1) * checkpoint_every_days:.0f}/'
+          f'{total_time_days:.0f} days). Stopping early rather than '
+          f'continuing to burn compute on a NaN-contaminated run -- this '
+          f"chunk's diagnostics ({chunk_path}) and checkpoint were still "
+          f'written to disk for inspection before raising.'
+      )
+
     total_elapsed = time.time() - overall_start
     chunks_done_this_run = chunk_index + 1 - start_chunk
     chunks_left = n_chunks - chunk_index - 1
@@ -807,6 +824,12 @@ def run_integration_chunked(
 
   print(f'Finished all {n_chunks} chunks in {time.time() - overall_start:.1f}s.')
   return state
+
+
+def _all_finite(pytree) -> bool:
+  """True iff every leaf of `pytree` (e.g. a raw model `State`) is finite."""
+  leaves = jax.tree_util.tree_leaves(pytree)
+  return all(bool(jnp.all(jnp.isfinite(leaf))) for leaf in leaves)
 
 
 def load_chunked_output(output_dir: str, exp_name: str) -> xarray.Dataset:
