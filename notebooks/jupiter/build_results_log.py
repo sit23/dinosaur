@@ -2071,7 +2071,121 @@ investigation.
 
 # ---------------------------------------------------------------------------
 md(r"""
-## 10. Open questions / next steps
+## 10. Eddy-flux diagnostics (`lian_showman_diagnostics.py`)
+
+Before setting up any paper-matching-resolution runs, built and tested a
+reusable diagnostics module implementing the paper's own formalism
+(Section 2.2, Eq. (7)/(8)): traveling + stationary eddy momentum/heat flux
+(following Karoly et al. 1998's decomposition, which the paper cites),
+the resulting eddy-induced acceleration, Coriolis acceleration on the
+mean-meridional wind, the `a_eddy` forcing metric (Eq. 8), the
+mean-meridional overturning streamfunction (Fig. 9), and the Rhines
+scale (Fig. 14). Deliberately decoupled from any one model's variable/
+dimension-naming conventions (plain `xarray.DataArray`s in, dimension
+names passed as arguments) so the same functions apply to `dinosaur`,
+Isca, or SpeedyWeather.jl output alike.
+
+9 unit tests (`lian_showman_diagnostics_test.py`) check each function
+against hand-constructed synthetic fields with a known analytic answer
+(e.g. a pure traveling wave should show up as traveling flux only, a
+pure standing pattern as stationary flux only, a uniform `v` should
+integrate to a linear streamfunction, etc.) — caught one real bug this
+way (the `a_eddy` forced-layer mask was checking each layer's *top*
+interface pressure against `p_forcing_top` rather than its midpoint,
+which let the bottom layer count as "in the forced layer" even when it
+extended far below it).
+""")
+
+code(r"""
+import lian_showman_diagnostics as lsd
+
+RADIUS_JUP = 71492e3
+
+def eddy_diag_summary(ds, label, window_days=200):
+    window = ds.time.values >= (ds.time.values.max() - window_days)
+    sub = ds.isel(time=window)
+    u = sub['u'].compute()
+    v = sub['v'].compute()
+    mom_flux = lsd.eddy_flux(u, v)
+    accel = lsd.meridional_divergence(mom_flux['total'], radius=RADIUS_JUP)
+    print(f"{label}: max |eddy accel| = {float(np.abs(accel).max()):.3e} m/s^2, "
+          f"momentum flux range = [{float(mom_flux['total'].min()):.3e}, "
+          f"{float(mom_flux['total'].max()):.3e}] m^2/s^2")
+
+eddy_diag_summary(fixed, 'mode A, T85')
+eddy_diag_summary(modeB_t85, 'mode B, T85')
+""")
+
+md(r"""
+This alone cleanly discriminates the two regimes already established
+above: mode A's eddy acceleration is ~5e-10 m/s² (indistinguishable from
+numerical noise), while mode B's is ~1.6e-6 m/s² — over 3000x larger, and
+qualitatively closer to (if still ~6x smaller than) the paper's own
+reported "~10⁻⁵ m/s²" for actively-eddying cases. The momentum flux range
+is ~2000x larger for mode B too. Both consistent with everything found
+in section 9.
+""")
+
+code(r"""
+window = modeB_t85.time.values >= (modeB_t85.time.values.max() - 200)
+sub = modeB_t85.isel(time=window)
+u_mb, v_mb = sub['u'].compute(), sub['v'].compute()
+mom_flux_mb = lsd.eddy_flux(u_mb, v_mb)
+accel_mb = lsd.meridional_divergence(mom_flux_mb['total'], radius=RADIUS_JUP)
+v_bar_bar_mb = v_mb.mean(['lon', 'time'])
+coriolis_mb = lsd.coriolis_acceleration(v_bar_bar_mb, omega=1.7585e-4)
+u_bar_bar_mb = u_mb.mean(['lon', 'time'])
+
+sigma_mb = modeB_t85.level.values
+ps_mb = float(modeB_t85['surface_pressure'].mean())
+p_bar_mb = sigma_mb * ps_mb / 1e5
+lat_mb = modeB_t85.lat.values
+level_idx = int(np.argmin(np.abs(p_bar_mb - 0.37)))  # matching the paper's Fig. 8 level
+
+fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
+axes[0].plot(lat_mb, u_bar_bar_mb.isel(level=level_idx).values)
+axes[0].set_xlabel('latitude [deg]'); axes[0].set_ylabel('u [m/s]')
+axes[0].set_title(f'mode B, T85: zonal-mean u at {p_bar_mb[level_idx]:.2f} bar')
+axes[0].axhline(0, color='gray', lw=0.5)
+
+axes[1].plot(lat_mb, accel_mb.isel(level=level_idx).values, label="eddy accel -d/dy([u'v']+[u*v*])")
+axes[1].plot(lat_mb, coriolis_mb.isel(level=level_idx).values, '--', label='Coriolis accel f[v]')
+axes[1].set_xlabel('latitude [deg]'); axes[1].set_ylabel('acceleration [m/s^2]')
+axes[1].set_title('eddy vs. Coriolis acceleration (cf. Fig. 8)')
+axes[1].axhline(0, color='gray', lw=0.5)
+axes[1].legend(fontsize=8)
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+**One thing this surfaced that isn't fully resolved yet**: the paper
+reports a strong *anticorrelation* between eddy acceleration and Coriolis
+acceleration at most latitudes (their Fig. 8) — "they sum to nearly zero
+away from the equator." At this level/window (0.37 bar, days 800-1000),
+the correlation here comes out only weakly positive (~0.1-0.3, checked
+both with and without the polar-most grid points, which show a clear
+numerical edge artifact in the latitude-derivative — excluded from that
+number). Two live possibilities, not yet distinguished: (1) by day
+800-1000 this run has already settled into a more relaxed quasi-steady
+state than the paper's comparison snapshots (mostly day 926, i.e. much
+earlier in a run that continues to day 6481), so the tight force balance
+may simply not be as sharp this late; or (2) something in the exact
+window/level choice matters more than expected. Worth checking an earlier
+window (e.g. days 100-300, where section 9's eddy-KE trajectory shows more
+activity) before reading too much into this — not done yet, flagged
+honestly rather than glossed over.
+""")
+
+md(r"""
+The streamfunction (matching Fig. 9's diagnostic) is also implemented and
+usable via `lsd.meridional_streamfunction` — not run here, but ready for
+the next round of analysis alongside the momentum-flux tools above.
+""")
+
+# ---------------------------------------------------------------------------
+md(r"""
+## 11. Open questions / next steps
 
 - **Newest, biggest finding: mode-B forcing produces rich multi-jet
   structure and a ~99 m/s equatorial superrotation at T85 — the exact
