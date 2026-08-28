@@ -2185,7 +2185,107 @@ the next round of analysis alongside the momentum-flux tools above.
 
 # ---------------------------------------------------------------------------
 md(r"""
-## 11. Open questions / next steps
+## 11. T170 (paper resolution): dinosaur mode A
+
+Following up on section 9's finding that `dinosaur`'s T213 (640×320) is
+already *finer* than the paper's own grid yet still doesn't reproduce
+their mode-A multi-jet result, and Stephen's explicit request (on leaving
+for a week — see `WEEK_PLAN_2026-08-28.md`) to re-run at the paper's exact
+resolution: T170 (512×256, `gaussian_nodes=128`) — with the newly-added
+`p_forcing_top=10 bar` confinement applied to mode A for the first time
+(previously only mode B had it), so this is also a cleaner test than the
+T85/T213 mode-A runs in section 9, which predate that fix.
+""")
+
+code(r"""
+t170_modeA = load_run('lian_showman_modeA_t170_1000day')
+print('grid:', t170_modeA.sizes['lon'], 'x', t170_modeA.sizes['lat'])
+ke_t170a = t170_modeA['total_kinetic_energy'].values
+print('all finite:', bool(np.isfinite(ke_t170a).all()))
+for d in [50, 100, 300, 500, 700, 1000]:
+    idx = int(np.argmin(np.abs(t170_modeA.time.values - d)))
+    print(f"day {int(t170_modeA.time.values[idx]):4d}: total_kinetic_energy={ke_t170a[idx]:.3f}")
+""")
+
+code(r"""
+target_days = [50, 300, 350, 1000]  # closest available to the paper's 24/278/347/1157
+sigma_t170a = t170_modeA.level.values
+lat_t170a = t170_modeA.lat.values
+ps_t170a = float(t170_modeA['surface_pressure'].mean())
+p_bar_t170a = sigma_t170a * ps_t170a / 1e5
+
+fig, axes = plt.subplots(1, 4, figsize=(20, 5), sharey=True)
+for col_idx, td in enumerate(target_days):
+    idx = int(np.argmin(np.abs(t170_modeA.time.values - td)))
+    actual_day = int(t170_modeA.time.values[idx])
+    u = t170_modeA['u'].isel(time=idx).mean('lon').compute().values
+    ax = axes[col_idx]
+    vmax = max(np.abs(np.nanmin(u)), np.abs(np.nanmax(u)), 1.0)
+    pcm = ax.pcolormesh(lat_t170a, p_bar_t170a, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+    ax.set_yscale('log')
+    ax.invert_yaxis()
+    ax.axhline(10, color='k', linestyle='--', lw=1)
+    ax.set_title(f'day {actual_day}')
+    ax.set_xlabel('latitude [deg]')
+    fig.colorbar(pcm, ax=ax, shrink=0.85, label='u [m/s]')
+axes[0].set_ylabel('pressure [bar]')
+fig.suptitle('dinosaur, T170, mode A: zonal-mean u evolution (cf. paper Fig. 3)', y=1.03)
+plt.tight_layout()
+plt.show()
+""")
+
+code(r"""
+window = t170_modeA.time.values >= (t170_modeA.time.values.max() - 200)
+sub = t170_modeA.isel(time=window)
+u_t170a, v_t170a = sub['u'].compute(), sub['v'].compute()
+mom_flux_t170a = lsd.eddy_flux(u_t170a, v_t170a)
+accel_t170a = lsd.meridional_divergence(mom_flux_t170a['total'], radius=RADIUS_JUP)
+print(f"max |eddy accel| (T170, mode A) = {float(np.abs(accel_t170a).max()):.3e} m/s^2")
+
+u_last_t170a = t170_modeA['u'].isel(time=-1)
+v_last_t170a = t170_modeA['v'].isel(time=-1)
+u_bar_t170a, v_bar_t170a = u_last_t170a.mean('lon'), v_last_t170a.mean('lon')
+zke_t170a = float((0.5 * (u_bar_t170a**2 + v_bar_t170a**2)).sum().compute())
+eke_t170a = float((0.5 * ((u_last_t170a - u_bar_t170a)**2 + (v_last_t170a - v_bar_t170a)**2)).mean('lon').sum().compute())
+print(f"day 1000 eddy fraction: {eke_t170a / (zke_t170a + eke_t170a):.6f}")
+""")
+
+md(r"""
+**A real, if partial, improvement over T85/T213 mode A.** Eddy
+acceleration (~1.7e-6 m/s²) is now three orders of magnitude above the
+T85 mode-A value (section 10: ~5e-10 m/s²), and comparable to mode B's
+T85 result (~1.6e-6 m/s²) — finer resolution genuinely does unlock some
+real eddy activity for mode A that coarser grids couldn't support,
+consistent with the paper's own explanation for excluding 256×128. A
+small, coherent equatorial feature is visible in the evolution plot by
+day 350-1000 (a narrow alternating red/blue structure right at the
+equator, upper atmosphere) that doesn't appear at T85/T213 at all.
+
+**But it's still not the paper's result.** The dominant pattern at every
+time checked remains the same broad, smooth, two-lobed structure T85/T213
+showed — no widespread multi-jet breakup across mid-latitudes the way
+Fig. 3 shows by day 278-347. The day-1000 eddy-KE fraction (0.8%) is
+still two orders of magnitude below SpeedyWeather.jl's ~19% and well
+below what a fully-transitioned multi-jet state would show. So resolution
+alone, even matched exactly to the paper's own grid, isn't sufficient to
+fully reproduce mode A's behavior in `dinosaur` — some combination of the
+remaining setup differences (25 bar vs. the paper's much deeper implied
+bottom pressure, hyperdiffusion order/strength, `dinosaur`'s IMEX-RK vs.
+their leapfrog+Shapiro-filter time-stepping) is still doing something the
+resolution fix alone doesn't address. Mode B, by contrast, achieved a
+full multi-jet transition at the much coarser T85 — reinforcing that
+forcing pattern/scale matters at least as much as grid resolution, exactly
+as section 9 concluded.
+
+Isca's own T170 mode-A run (300 days, capped per the resource-budget
+finding in `WEEK_PLAN_2026-08-28.md`) is still in progress; the direct
+`dinosaur`-vs-Isca comparison at matched resolution will be added once it
+completes.
+""")
+
+# ---------------------------------------------------------------------------
+md(r"""
+## 12. Open questions / next steps
 
 - **Newest, biggest finding: mode-B forcing produces rich multi-jet
   structure and a ~99 m/s equatorial superrotation at T85 — the exact
