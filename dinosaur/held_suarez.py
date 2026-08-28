@@ -184,7 +184,25 @@ class LianShowmanForcing(time_integration.ExplicitODE):
   `p_low_taper`), a background profile with constant potential temperature
   `const_theta` referenced to `p_crossover` for the deep atmosphere (p >=
   `p_high_taper`), and a cubic polynomial in log(p) connecting the two
-  continuously (value and derivative) in between.
+  continuously (value and derivative) in between. This background is
+  `theta_ref(p)` in the paper's Eq. (6).
+
+  On top of that background, a latitude-dependent perturbation `delta_theta`
+  is added, following Eq. (6) and Fig. 2 of Lian and Showman (2008). Three
+  forcing patterns ("modes") are supported via `mode`:
+
+  - `'A'`: smooth equator-to-pole, hot equator/cold poles: `dTy * cos(lat)^2`.
+  - `'B'`: alternating hot-and-cold latitude bands, as expected for Jupiter
+    and Saturn: `dTy * cos(8*lat)^2` for `|lat| < 78.75 deg`, zero poleward
+    of that.
+  - `'C'`: smooth equator-to-pole, cold equator/hot poles:
+    `dTy * (1 - cos(lat)^2)`.
+
+  If `p_forcing_top` is set, the perturbation is confined to `p <=
+  p_forcing_top` and zero elsewhere (`delta_theta` is exactly zero for
+  `p > pT` in the paper); left as `None` (unconfined, applied at every
+  pressure level) by default for backwards compatibility with earlier runs
+  that predate this option.
   """
 
   def __init__(
@@ -198,6 +216,8 @@ class LianShowmanForcing(time_integration.ExplicitODE):
       ks: Quantity = 1 / (400 * scales.units.day),  # pyrefly: ignore[unsupported-operation]
       ka: Quantity = 1 / (40 * scales.units.day),  # pyrefly: ignore[unsupported-operation]
       dTy: Quantity = 8 * scales.units.degK,  # pyrefly: ignore[unsupported-operation]
+      mode: str = 'A',
+      p_forcing_top: Quantity | None = None,
       const_t: Quantity = 140.0 * scales.units.degK,  # pyrefly: ignore[unsupported-operation]
       const_theta: Quantity = 155.5 * scales.units.degK,  # pyrefly: ignore[unsupported-operation]
       p_crossover: Quantity = 0.95e5 * scales.units.pascal,  # pyrefly: ignore[unsupported-operation]
@@ -217,8 +237,15 @@ class LianShowmanForcing(time_integration.ExplicitODE):
       kf: coefficient of friction for Rayleigh drag.
       ks: coefficient of thermal relaxation near the top of the domain.
       ka: coefficient of thermal relaxation in the free atmosphere.
-      dTy: horizontal (latitudinal) temperature perturbation added to the
-        equilibrium temperature.
+      dTy: amplitude of the horizontal (latitudinal) temperature
+        perturbation added to the equilibrium temperature; the paper's
+        theta (2.6-8K depending on mode).
+      mode: one of `'A'`, `'B'`, `'C'` -- selects the latitudinal pattern of
+        the perturbation (Eq. (6)/Fig. 2 of Lian and Showman, 2008).
+      p_forcing_top: if set, the perturbation is confined to pressures at or
+        below this value and zero elsewhere, matching the paper's shallow
+        forcing (`delta_theta = 0` for `p > pT`). `None` (the default)
+        applies the perturbation unconfined, at every pressure level.
       const_t: isothermal deep-interior temperature.
       const_theta: potential temperature of the background profile above the
         tropopause, referenced to `p_crossover`.
@@ -235,6 +262,13 @@ class LianShowmanForcing(time_integration.ExplicitODE):
     self.ka = physics_specs.nondimensionalize(ka)
     self.ks = physics_specs.nondimensionalize(ks)
     self.dTy = physics_specs.nondimensionalize(dTy)
+    if mode not in ('A', 'B', 'C'):
+      raise ValueError(f'unknown mode {mode!r}; expected one of "A", "B", "C"')
+    self.mode = mode
+    self.p_forcing_top = (
+        None if p_forcing_top is None
+        else physics_specs.nondimensionalize(p_forcing_top)
+    )
     self.const_t = physics_specs.nondimensionalize(const_t)
     self.const_theta = physics_specs.nondimensionalize(const_theta)
     self.p_crossover = physics_specs.nondimensionalize(p_crossover)
@@ -308,7 +342,17 @@ class LianShowmanForcing(time_integration.ExplicitODE):
     )
     background_temp += jnp.where(in_taper_region, taper_temp, 0.0)
 
-    perturbation = self.dTy * np.cos(self.lat) ** 2
+    if self.mode == 'A':
+      lat_pattern = np.cos(self.lat) ** 2
+    elif self.mode == 'B':
+      in_band = np.abs(self.lat) < np.deg2rad(78.75)
+      lat_pattern = np.where(in_band, np.cos(8 * self.lat) ** 2, 0.0)
+    else:  # mode == 'C'
+      lat_pattern = 1.0 - np.cos(self.lat) ** 2
+
+    perturbation = self.dTy * lat_pattern
+    if self.p_forcing_top is not None:
+      perturbation = jnp.where(p_values <= self.p_forcing_top, perturbation, 0.0)
     return background_temp + perturbation
 
   def explicit_terms(
