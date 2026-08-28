@@ -1944,21 +1944,151 @@ pattern oscillates correctly between the background value and
 exactly latitude-independent (zero perturbation), confirming the
 confinement works as intended.
 
-A new T85 run (`run_lian_showman_modeB_t85_1000day.py`) is in progress —
-same grid/timestep/filter as the working mode-A T85 reference case, so the
-forcing pattern is the only intentional difference. Given the resolution
-finding above, low expectations are warranted: if 256×128 can't resolve
-mode-A's baroclinic instability, there's no particular reason mode B's
-finer-scale (8x higher zonal wavenumber) forcing pattern would fare
-better — if anything, the higher-wavenumber forcing seems more likely to
-need *more* resolution, not less, to be properly resolved. Results and,
-if this looks promising, a T213 follow-up, to come once it completes.
+`run_lian_showman_modeB_t85_1000day.py` (same grid/timestep/filter as the
+working mode-A T85 reference case, so the forcing pattern is the only
+intentional difference) has completed. Given the resolution finding above,
+low expectations were warranted going in — if 256×128 can't resolve
+mode-A's baroclinic instability, there was no obvious reason mode B's
+finer-scale forcing pattern would fare better. **It did, dramatically.**
+""")
+
+code(r"""
+modeB_t85 = load_run('lian_showman_modeB_t85_1000day')
+ke_modeB = modeB_t85['total_kinetic_energy'].values
+print('all finite:', bool(np.isfinite(ke_modeB).all()))
+for d in [10, 100, 300, 500, 700, 1000]:
+    idx = int(np.argmin(np.abs(modeB_t85.time.values - d)))
+    print(f"day {int(modeB_t85.time.values[idx]):4d}: total_kinetic_energy={ke_modeB[idx]:10.2f}")
+""")
+
+md(r"""
+Finite throughout, and the total kinetic energy is roughly **15x larger by
+day 1000 than the mode-A T85 reference case's** (~1135 vs. ~73 in the same
+units at day 910) — a qualitatively different, far more energetic flow
+regime, not just a quantitative tweak.
+""")
+
+code(r"""
+target_days = [12, 104, 400, 1000]  # paper's Fig. 4: 12, 104, 926, 6481 days
+sigma_modeB = modeB_t85.level.values
+lat_modeB = modeB_t85.lat.values
+ps_modeB = float(modeB_t85['surface_pressure'].mean())
+p_bar_modeB = sigma_modeB * ps_modeB / 1e5
+
+fig, axes = plt.subplots(1, 4, figsize=(20, 5), sharey=True)
+for col_idx, td in enumerate(target_days):
+    idx = int(np.argmin(np.abs(modeB_t85.time.values - td)))
+    actual_day = int(modeB_t85.time.values[idx])
+    u = modeB_t85['u'].isel(time=idx).mean('lon').compute().values
+    ax = axes[col_idx]
+    vmax = max(np.abs(np.nanmin(u)), np.abs(np.nanmax(u)), 1.0)
+    pcm = ax.pcolormesh(lat_modeB, p_bar_modeB, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+    ax.set_yscale('log')
+    ax.invert_yaxis()
+    ax.axhline(10, color='k', linestyle='--', lw=1)
+    ax.set_title(f'day {actual_day}')
+    ax.set_xlabel('latitude [deg]')
+    fig.colorbar(pcm, ax=ax, shrink=0.85, label='u [m/s]')
+axes[0].set_ylabel('pressure [bar]')
+fig.suptitle('dinosaur, T85, mode B: zonal-mean u evolution', y=1.03)
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+**Unlike every mode-A run this session, mode B breaks up into multiple
+alternating zonal jets, and a strong equatorial superrotation develops and
+dominates by day 400-1000** — the two headline features of the paper's own
+mode-B result (Figs. 4 and 5), both reproduced here, at the exact
+resolution the paper found insufficient for mode A. This isn't a subtle
+effect: compare directly to the mode-A comparison figure above, where T85
+and T213 both stayed locked in a single smooth two-lobed pattern for the
+entire 1000 days.
+""")
+
+code(r"""
+u_bar_modeB_last = modeB_t85['u'].isel(time=-1).mean('lon').compute()
+eq_j = int(np.argmin(np.abs(lat_modeB)))
+p_target_idx = int(np.argmin(np.abs(p_bar_modeB - 0.5)))
+print(f"equatorial zonal-mean u at day 1000, p~{p_bar_modeB[p_target_idx]:.2f} bar: "
+      f"{float(u_bar_modeB_last[p_target_idx, eq_j]):.1f} m/s")
+print(f"(paper's mode-B equatorial jet reaches ~80-120 m/s by day 2310-3000, "
+      f"at a pressure of ~0.5 bar)")
+
+# eddy KE fraction over time -- checking for the paper's "spike then decline" pattern
+print()
+for d in [10, 50, 100, 150, 200, 300, 400, 600, 800, 1000]:
+    idx = int(np.argmin(np.abs(modeB_t85.time.values - d)))
+    u = modeB_t85['u'].isel(time=idx)
+    v = modeB_t85['v'].isel(time=idx)
+    u_bar, v_bar = u.mean('lon'), v.mean('lon')
+    zke = float((0.5 * (u_bar**2 + v_bar**2)).sum().compute())
+    eke = float((0.5 * ((u - u_bar)**2 + (v - v_bar)**2)).mean('lon').sum().compute())
+    print(f"day {int(modeB_t85.time.values[idx]):4d}: zonal-mean KE={zke:10.2f}  "
+          f"eddy KE={eke:10.4f}  eddy fraction={eke / (zke + eke):.6f}")
+""")
+
+md(r"""
+The equatorial jet reaches **~99 m/s eastward by day 1000**, right in the
+paper's own reported range for mode B (~80-120 m/s, albeit at their later
+times of 2310-3000 days — ours got there faster). The eddy-KE *fraction*
+is small at every point checked (peaking under 3% even during the
+early transient) because the zonal-mean KE itself grows so large so
+quickly that it dominates the denominator — this doesn't mean eddies
+weren't doing real work. The paper's own Fig. 12 describes exactly this
+pattern: eddy activity spikes early, does the work of building the jets
+via baroclinic instability, then subsides once the flow reaches a
+quasi-steady equilibrium with strong zonal-mean jets and comparatively
+weak residual eddies — consistent with what's seen here (eddy KE dips to
+a minimum around day 150-200, then rises again as the jets keep
+developing, never dominating the now-much-larger zonal-mean KE).
+
+One structural difference from the paper worth noting: at day 1000 the
+equatorial jet here is a single smooth peak centered exactly on the
+equator, not the paper's "horned" double-peak structure (maxima at ~±7°,
+local minimum at the equator) that they report at their earlier times
+before it smooths into a single peak at depth by ~day 2000-3000. Possibly
+our run has simply evolved further into that same sequence already by
+day 1000, possibly it's a genuine difference — a longer run or an earlier
+snapshot would help settle it, not done here.
+
+**Important caveat on causality**: this run changed *two* things at once
+relative to the mode-A reference (the mode-B banded forcing pattern *and*
+the `p_forcing_top` shallow-forcing confinement fix, both new this
+session). Both are true to the paper, so this is a legitimate "does a
+faithful mode-B reproduction work" test — but it doesn't by itself
+isolate which of the two changes is responsible for T85 suddenly
+supporting rich eddy activity where mode A never did. A mode-A run *with*
+the `p_forcing_top` confinement added (isolating just that fix) would be
+needed to separate the two effects; not done here, but a natural
+follow-up given how large the effect turned out to be.
+
+A T213 mode-B run (`run_lian_showman_modeB_t213_1000day.py`) is in
+progress to check whether finer resolution changes this picture further,
+matching how T213 was tried after T85's mode-A success earlier in this
+investigation.
 """)
 
 # ---------------------------------------------------------------------------
 md(r"""
 ## 10. Open questions / next steps
 
+- **Newest, biggest finding: mode-B forcing produces rich multi-jet
+  structure and a ~99 m/s equatorial superrotation at T85 — the exact
+  resolution that stayed featureless under every mode-A run this
+  session, including at T213.** Section 9's mode-B run reproduces the
+  paper's headline result (Figs. 4-5) directly, at a resolution the
+  paper itself said was insufficient (for mode A). This means "T85 can't
+  resolve baroclinic instability for this problem" (the resolution
+  hypothesis section 9 otherwise supports) is not the whole story —
+  forcing pattern/scale matters at least as much as grid resolution.
+  Not yet isolated whether this is due to mode B's smaller intrinsic
+  forcing scale, the newly-added shallow-forcing confinement
+  (`p_forcing_top`, also new this session), or both together, since both
+  changed at once relative to the mode-A reference. A mode-A run with
+  `p_forcing_top` added (isolating just the confinement fix) would settle
+  this — not yet done. A T213 mode-B run is in progress to check whether
+  finer resolution changes this picture further.
 - **T85 pole instability: fixed** (section 3.5) — per-field hyperdiffusion
   (aggressive divergence-specific del² damping, SPEEDY/jax-gcm style)
   produces a clean 1000-day equilibration with the pole/equator eddy-KE
