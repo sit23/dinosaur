@@ -1035,7 +1035,7 @@ the runaway mode near the pole. The natural next question is exactly *how*
 it's over-damping things — checked directly below, since (as it turns out)
 "loosen the timescale" is not quite the right fix.
 
-**Clean-IC re-run result (resolves section 12's "decisive next step"), see
+**Clean-IC re-run result (resolves section 13's "decisive next step"), see
 the fourth row of the table below:** re-running SpeedyWeather.jl from a
 Jupiter-consistent isothermal initial condition
 (`speedyweather_jupiter/lian_showman_long_run_clean_ic.jl`) instead of the
@@ -1050,7 +1050,7 @@ stay essentially laminar at T85 while SpeedyWeather.jl — with a proper
 Jupiter IC — sustains substantial eddy activity is still open. Per
 Stephen's explicit de-prioritization of the SpeedyWeather.jl thread, this
 is being recorded as an honest open finding rather than chased further
-right now; see the updated section 12 bullet.
+right now; see the updated section 13 bullet.
 """)
 
 md(r"""
@@ -2306,24 +2306,140 @@ completes.
 
 # ---------------------------------------------------------------------------
 md(r"""
-## 12. Open questions / next steps
+## 12. T170 (paper resolution): dinosaur mode B
 
-- **Newest, biggest finding: mode-B forcing produces rich multi-jet
-  structure and a ~99 m/s equatorial superrotation at T85 — the exact
-  resolution that stayed featureless under every mode-A run this
-  session, including at T213.** Section 9's mode-B run reproduces the
-  paper's headline result (Figs. 4-5) directly, at a resolution the
-  paper itself said was insufficient (for mode A). This means "T85 can't
-  resolve baroclinic instability for this problem" (the resolution
-  hypothesis section 9 otherwise supports) is not the whole story —
-  forcing pattern/scale matters at least as much as grid resolution.
-  Not yet isolated whether this is due to mode B's smaller intrinsic
-  forcing scale, the newly-added shallow-forcing confinement
-  (`p_forcing_top`, also new this session), or both together, since both
-  changed at once relative to the mode-A reference. A mode-A run with
-  `p_forcing_top` added (isolating just the confinement fix) would settle
-  this — not yet done. A T213 mode-B run is in progress to check whether
-  finer resolution changes this picture further.
+Launched immediately after mode A finished (same GPU, sequential — see
+`WEEK_PLAN_2026-08-28.md`). Same question as section 11: does mode B's
+striking T85 result (section 9 — full multi-jet breakup, ~99 m/s
+equatorial superrotation) hold up, change, or strengthen at the paper's
+own resolution?
+""")
+
+code(r"""
+t170_modeB = load_run('lian_showman_modeB_t170_1000day')
+print('grid:', t170_modeB.sizes['lon'], 'x', t170_modeB.sizes['lat'])
+ke_t170b = t170_modeB['total_kinetic_energy'].values
+print('all finite:', bool(np.isfinite(ke_t170b).all()))
+for d in [50, 100, 300, 500, 700, 1000]:
+    idx = int(np.argmin(np.abs(t170_modeB.time.values - d)))
+    print(f"day {int(t170_modeB.time.values[idx]):4d}: total_kinetic_energy={ke_t170b[idx]:.3f}")
+""")
+
+code(r"""
+target_days = [50, 300, 350, 1000]
+sigma_t170b = t170_modeB.level.values
+lat_t170b = t170_modeB.lat.values
+ps_t170b = float(t170_modeB['surface_pressure'].mean())
+p_bar_t170b = sigma_t170b * ps_t170b / 1e5
+
+fig, axes = plt.subplots(1, 4, figsize=(20, 5), sharey=True)
+for col_idx, td in enumerate(target_days):
+    idx = int(np.argmin(np.abs(t170_modeB.time.values - td)))
+    actual_day = int(t170_modeB.time.values[idx])
+    u = t170_modeB['u'].isel(time=idx).mean('lon').compute().values
+    ax = axes[col_idx]
+    vmax = max(np.abs(np.nanmin(u)), np.abs(np.nanmax(u)), 1.0)
+    pcm = ax.pcolormesh(lat_t170b, p_bar_t170b, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+    ax.set_yscale('log')
+    ax.invert_yaxis()
+    ax.axhline(10, color='k', linestyle='--', lw=1)
+    ax.set_title(f'day {actual_day}')
+    ax.set_xlabel('latitude [deg]')
+    fig.colorbar(pcm, ax=ax, shrink=0.85, label='u [m/s]')
+axes[0].set_ylabel('pressure [bar]')
+fig.suptitle('dinosaur, T170, mode B: zonal-mean u evolution (cf. paper Fig. 4)', y=1.03)
+plt.tight_layout()
+plt.show()
+""")
+
+code(r"""
+u_bar_t170b_last = t170_modeB['u'].isel(time=-1).mean('lon').compute()
+eq_j_170 = int(np.argmin(np.abs(lat_t170b)))
+p_target_idx_170 = int(np.argmin(np.abs(p_bar_t170b - 0.5)))
+print(f"equatorial zonal-mean u at day 1000, p~{p_bar_t170b[p_target_idx_170]:.2f} bar: "
+      f"{float(u_bar_t170b_last[p_target_idx_170, eq_j_170]):.1f} m/s")
+print(f"max eastward equatorial u over the column: {float(u_bar_t170b_last[:, eq_j_170].max()):.1f} m/s "
+      f"at p={p_bar_t170b[int(np.argmax(u_bar_t170b_last[:, eq_j_170].values))]:.2f} bar")
+print(f"min (most retrograde) equatorial u over the column: {float(u_bar_t170b_last[:, eq_j_170].min()):.1f} m/s "
+      f"at p={p_bar_t170b[int(np.argmin(u_bar_t170b_last[:, eq_j_170].values))]:.4f} bar")
+
+window = t170_modeB.time.values >= (t170_modeB.time.values.max() - 200)
+sub = t170_modeB.isel(time=window)
+u_t170b, v_t170b = sub['u'].compute(), sub['v'].compute()
+mom_flux_t170b = lsd.eddy_flux(u_t170b, v_t170b)
+accel_t170b = lsd.meridional_divergence(mom_flux_t170b['total'], radius=RADIUS_JUP)
+print(f"max |eddy accel| (T170, mode B) = {float(np.abs(accel_t170b).max()):.3e} m/s^2")
+
+u_last_t170b = t170_modeB['u'].isel(time=-1)
+v_last_t170b = t170_modeB['v'].isel(time=-1)
+u_bar_170b, v_bar_170b = u_last_t170b.mean('lon'), v_last_t170b.mean('lon')
+zke_170b = float((0.5 * (u_bar_170b**2 + v_bar_170b**2)).sum().compute())
+eke_170b = float((0.5 * ((u_last_t170b - u_bar_170b)**2 + (v_last_t170b - v_bar_170b)**2)).mean('lon').sum().compute())
+print(f"day 1000 eddy fraction: {eke_170b / (zke_170b + eke_170b):.6f}")
+""")
+
+md(r"""
+**Mode B's headline behavior is confirmed, not just at T85: real, strong
+eddy activity develops at T170 too** — eddy acceleration (~1.1e-5 m/s²) is
+actually *higher* than the T85 mode-B value (~1.6e-6 m/s²) and lands right
+in the paper's own reported ~10⁻⁵ m/s² range for actively-eddying cases
+(section 10), the closest match to the paper's magnitude found in this
+whole comparison so far. This is a real jet-formation signal, not
+numerical noise, and it further reinforces section 9/11's standing
+conclusion: mode B's forcing pattern (not resolution) is what unlocks
+eddy activity — it does so robustly at both T85 and the paper's own T170.
+
+**But the resulting equatorial jet structure looks different from T85,
+not just a stronger/weaker version of the same thing.** T85 mode B
+settled into a clean single-peaked ~99 m/s eastward jet centered on the
+equator by day 1000. T170's equatorial column at day 1000 is far more
+vertically structured: strong retrograde (westward) flow dominates the
+upper atmosphere (down to roughly -96 m/s near the top of the domain,
+still around -45 to -55 m/s through most of the upper column), and the
+eastward jet is confined to a narrower mid-column band (peaking at only
+~43 m/s around 0.5-0.7 bar) before reversing westward again below ~4 bar.
+The zonal-mean u evolution figure shows this isn't a late-developing
+artifact — the multi-sign structure is present by day 300 and persists.
+Total KE is also still rising at day 1000 (1282→1458 between day 700 and
+1000, not clearly plateaued the way T85's run had by the same point), so
+part of this may be a resolution-dependent slower equilibration rather
+than a genuinely different end state — a longer T170 run would help settle
+this, not done here given the week's time budget.
+
+**Bottom line**: mode B produces real, paper-magnitude eddy activity at
+both resolutions — the clearest dinosaur-Isca-paper agreement point so
+far — but the *detailed* vertical jet structure at T170 is not simply a
+higher-fidelity version of the T85 result. Isca's own T170 mode-A run is
+still in progress; once Isca mode B is also launched and both complete,
+the direct dinosaur-vs-Isca structural comparison (section 13's plan) will
+show whether Isca shares this same T170-specific vertical complexity or
+whether it's `dinosaur`-specific.
+""")
+
+# ---------------------------------------------------------------------------
+md(r"""
+## 13. Open questions / next steps
+
+- **Newest, biggest finding: mode B produces real, paper-magnitude eddy
+  activity at both T85 and the paper's own T170 resolution, while mode A
+  never does at any resolution tried (T85/T213/T170) — the isolation
+  question from the previous bullet is now settled.** Section 11
+  (T170 mode A, with the `p_forcing_top` confinement applied for the
+  first time) still shows only a small, partial eddy signal (~1.7e-6 m/s²,
+  no multi-jet breakup); section 12 (T170 mode B) shows a *stronger*
+  eddy acceleration than T85 mode B (~1.1e-5 m/s² vs. ~1.6e-6 m/s²) and
+  lands in the paper's own reported magnitude range. Since T170 mode A
+  *does* have `p_forcing_top` and still stays weak, the shallow-forcing
+  confinement alone isn't what makes mode B special — the banded
+  `cos²(8·lat)` forcing pattern itself is the dominant factor. One new
+  wrinkle, not yet resolved: T170 mode B's actual equatorial jet
+  structure is more vertically complex than T85's clean single eastward
+  peak (section 12 has the detail) — so "T170 confirms T85" is true for
+  the eddy-activity headline but not for the fine jet structure yet.
+  (T213 mode B was separately launched and paused mid-run, in favor of
+  prioritizing the T170 paper-resolution comparison — its day-50
+  checkpoint is preserved and resumable if a T213 data point becomes
+  useful later, but it's not part of the current record.)
 - **T85 pole instability: fixed** (section 3.5) — per-field hyperdiffusion
   (aggressive divergence-specific del² damping, SPEEDY/jax-gcm style)
   produces a clean 1000-day equilibration with the pole/equator eddy-KE
