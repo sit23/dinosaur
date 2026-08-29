@@ -1001,11 +1001,15 @@ def eddy_ke_fraction(ds, uvar='u', vvar='v'):
     eddy_ke = float((0.5 * ((u - u_bar)**2 + (v - v_bar)**2)).mean('lon').sum().compute())
     return zonal_mean_ke, eddy_ke
 
-print(f"{'run':22s} {'zonal-mean KE':>15s} {'eddy KE':>12s} {'eddy fraction':>14s}")
-for label, ds in [('dinosaur, T85', fixed), ('dinosaur, T213', t213_fixed), ('SpeedyWeather.jl, T85', sw)]:
+sw_clean = xr.open_dataset('../../../../speedyweather_jupiter/runs/run_lian_showman_t85_long_cleanic_0001/output.nc')
+
+print(f"{'run':30s} {'zonal-mean KE':>15s} {'eddy KE':>12s} {'eddy fraction':>14s}")
+for label, ds in [('dinosaur, T85', fixed), ('dinosaur, T213', t213_fixed),
+                   ('SpeedyWeather.jl, T85 (bad IC)', sw),
+                   ('SpeedyWeather.jl, T85 (clean IC)', sw_clean)]:
     zke, eke = eddy_ke_fraction(ds)
     frac = eke / (zke + eke)
-    print(f"{label:22s} {zke:15.1f} {eke:12.2f} {frac:14.4f}")
+    print(f"{label:30s} {zke:15.1f} {eke:12.2f} {frac:14.4f}")
 """)
 
 md(r"""
@@ -1030,6 +1034,23 @@ like it's damping out essentially all baroclinic/eddy activity, not just
 the runaway mode near the pole. The natural next question is exactly *how*
 it's over-damping things — checked directly below, since (as it turns out)
 "loosen the timescale" is not quite the right fix.
+
+**Clean-IC re-run result (resolves section 12's "decisive next step"), see
+the fourth row of the table below:** re-running SpeedyWeather.jl from a
+Jupiter-consistent isothermal initial condition
+(`speedyweather_jupiter/lian_showman_long_run_clean_ic.jl`) instead of the
+Earth-Jablonowski default drops its day-1000 eddy fraction from ~19% to
+~14% — a real reduction, so the bad IC was not purely irrelevant. But 14%
+is nowhere near collapsing to `dinosaur`/Isca's ~0.003%-1% range. **The
+premise this investigation started from is therefore only partly
+overturned**: SpeedyWeather.jl's strong eddy activity was *not* simply an
+artifact of a broken initial condition, and the question of why three
+independently-implemented codes (both `dinosaur` filter variants and Isca)
+stay essentially laminar at T85 while SpeedyWeather.jl — with a proper
+Jupiter IC — sustains substantial eddy activity is still open. Per
+Stephen's explicit de-prioritization of the SpeedyWeather.jl thread, this
+is being recorded as an honest open finding rather than chased further
+right now; see the updated section 12 bullet.
 """)
 
 md(r"""
@@ -2310,20 +2331,28 @@ md(r"""
   Robert-filter structural-damping hypothesis (section 6) is now less
   likely to be the primary explanation, given a much simpler filter-
   architecture fix worked without touching the time-stepping scheme at all.
-- **Biggest open question now: is T85's near-zero eddy KE actually the
-  anomaly, or is SpeedyWeather.jl's ~19% the anomaly?** Three
-  independently-implemented setups — `dinosaur`'s original per-field
-  filter, `dinosaur`'s del⁸ Isca-like filter, and Isca's own spectral core
-  — all now agree on near-zero eddy KE at T85 for identical Lian-Showman
-  forcing. The one outlier, SpeedyWeather.jl, was found to be integrating
-  from a badly wrong, Earth-Jablonowski-shaped initial condition (never
-  adapted for Jupiter). The investigation started from the premise that
-  SpeedyWeather's eddy activity was the expected/correct behavior and
-  `dinosaur` was suppressing it — that premise is now genuinely in
-  question. **Decisive next step: re-run SpeedyWeather.jl from a clean,
-  isothermal/Jupiter-consistent initial condition** and see whether its
-  eddy KE collapses toward the other three's near-zero level or persists.
-  Not yet done.
+- **Biggest open question, partially resolved: is T85's near-zero eddy KE
+  actually the anomaly, or is SpeedyWeather.jl's eddy activity the
+  anomaly?** Three independently-implemented setups — `dinosaur`'s
+  original per-field filter, `dinosaur`'s del⁸ Isca-like filter, and
+  Isca's own spectral core — all agree on near-zero eddy KE at T85 for
+  identical Lian-Showman forcing. SpeedyWeather.jl, run from a badly
+  wrong Earth-Jablonowski initial condition, showed ~19% instead.
+  **Decisive test now done**: re-running from a clean, isothermal
+  Jupiter-consistent IC (section 9's table,
+  `speedyweather_jupiter/lian_showman_long_run_clean_ic.jl`) drops the
+  day-1000 eddy fraction to ~14% — a real effect of the bad IC, but not
+  the whole story. SpeedyWeather.jl still sustains an order of magnitude
+  (or more) more eddy activity than every other codebase/filter
+  combination tried. **Not fully resolved**: the residual discrepancy
+  could still be a genuine `dinosaur`/Isca overdamping issue, a
+  SpeedyWeather.jl-specific dynamical difference (leapfrog time-stepping,
+  its own always-on hyperdiffusion — section 8 has more on this), or
+  something else not yet identified. De-prioritized per Stephen's
+  explicit instruction ("I am certainly interested in the speedyweather
+  result, but less so now") in favor of the T170 paper-resolution
+  comparison — flagged here for a future look rather than chased further
+  during the autonomous week.
 - **T85's near-zero eddy KE is not explained by hyperdiffusion order —
   tested and ruled out.** `dinosaur`'s per-field divergence filter (del²,
   2h) is far less scale-selective than SpeedyWeather's/Isca's del⁴-del⁸
