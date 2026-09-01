@@ -1035,7 +1035,7 @@ the runaway mode near the pole. The natural next question is exactly *how*
 it's over-damping things — checked directly below, since (as it turns out)
 "loosen the timescale" is not quite the right fix.
 
-**Clean-IC re-run result (resolves section 15's "decisive next step"), see
+**Clean-IC re-run result (resolves section 16's "decisive next step"), see
 the fourth row of the table below:** re-running SpeedyWeather.jl from a
 Jupiter-consistent isothermal initial condition
 (`speedyweather_jupiter/lian_showman_long_run_clean_ic.jl`) instead of the
@@ -1050,7 +1050,7 @@ stay essentially laminar at T85 while SpeedyWeather.jl — with a proper
 Jupiter IC — sustains substantial eddy activity is still open. Per
 Stephen's explicit de-prioritization of the SpeedyWeather.jl thread, this
 is being recorded as an honest open finding rather than chased further
-right now; see the updated section 15 bullet.
+right now; see the updated section 16 bullet.
 """)
 
 md(r"""
@@ -2668,7 +2668,105 @@ by default.
 
 # ---------------------------------------------------------------------------
 md(r"""
-## 15. Open questions / next steps
+## 15. T170 (paper resolution): dinosaur mode C
+
+Mode C is the paper's third forcing pattern: `dTy*(1-cos²(lat))`, smooth
+equator-to-pole, **cold equator/hot poles — the opposite sign to mode A**
+(section 9), with the same `dTy=8K` amplitude as mode A (the paper's own
+mode-A/C value) and the same `p_forcing_top=10 bar` confinement as modes
+A and B. Launched on both codebases only once mode A and B both "looked
+sensible" per the plan's decision rule (`WEEK_PLAN_2026-08-28.md`).
+`dinosaur`'s full 1000-day run has completed; Isca's 300-day-capped run
+is still in progress.
+""")
+
+code(r"""
+t170_modeC = load_run('lian_showman_modeC_t170_1000day')
+print('grid:', t170_modeC.sizes['lon'], 'x', t170_modeC.sizes['lat'])
+ke_t170c = t170_modeC['total_kinetic_energy'].values
+print('all finite:', bool(np.isfinite(ke_t170c).all()))
+for d in [50, 100, 300, 500, 700, 1000]:
+    idx = int(np.argmin(np.abs(t170_modeC.time.values - d)))
+    print(f"day {int(t170_modeC.time.values[idx]):4d}: total_kinetic_energy={ke_t170c[idx]:.3f}")
+""")
+
+code(r"""
+target_days = [50, 300, 350, 1000]
+sigma_t170c = t170_modeC.level.values
+lat_t170c = t170_modeC.lat.values
+ps_t170c = float(t170_modeC['surface_pressure'].mean())
+p_bar_t170c = sigma_t170c * ps_t170c / 1e5
+
+fig, axes = plt.subplots(1, 4, figsize=(20, 5), sharey=True)
+for col_idx, td in enumerate(target_days):
+    idx = int(np.argmin(np.abs(t170_modeC.time.values - td)))
+    actual_day = int(t170_modeC.time.values[idx])
+    u = t170_modeC['u'].isel(time=idx).mean('lon').compute().values
+    ax = axes[col_idx]
+    vmax = max(np.abs(np.nanmin(u)), np.abs(np.nanmax(u)), 1.0)
+    pcm = ax.pcolormesh(lat_t170c, p_bar_t170c, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+    ax.set_yscale('log')
+    ax.invert_yaxis()
+    ax.axhline(10, color='k', linestyle='--', lw=1)
+    ax.set_title(f'day {actual_day}')
+    ax.set_xlabel('latitude [deg]')
+    fig.colorbar(pcm, ax=ax, shrink=0.85, label='u [m/s]')
+axes[0].set_ylabel('pressure [bar]')
+fig.suptitle('dinosaur, T170, mode C: zonal-mean u evolution', y=1.03)
+plt.tight_layout()
+plt.show()
+""")
+
+code(r"""
+window = t170_modeC.time.values >= (t170_modeC.time.values.max() - 200)
+sub = t170_modeC.isel(time=window)
+u_t170c, v_t170c = sub['u'].compute(), sub['v'].compute()
+mom_flux_t170c = lsd.eddy_flux(u_t170c, v_t170c)
+accel_t170c = lsd.meridional_divergence(mom_flux_t170c['total'], radius=RADIUS_JUP)
+print(f"max |eddy accel| (T170, mode C) = {float(np.abs(accel_t170c).max()):.3e} m/s^2")
+
+u_last_t170c = t170_modeC['u'].isel(time=-1)
+v_last_t170c = t170_modeC['v'].isel(time=-1)
+u_bar_t170c, v_bar_t170c = u_last_t170c.mean('lon'), v_last_t170c.mean('lon')
+zke_t170c = float((0.5 * (u_bar_t170c**2 + v_bar_t170c**2)).sum().compute())
+eke_t170c = float((0.5 * ((u_last_t170c - u_bar_t170c)**2 + (v_last_t170c - v_bar_t170c)**2)).mean('lon').sum().compute())
+print(f"day 1000 eddy fraction: {eke_t170c / (zke_t170c + eke_t170c):.6f}")
+
+eq_j_c = int(np.argmin(np.abs(lat_t170c)))
+print(f"max eastward equatorial u at day 1000: {float(u_bar_t170c[:, eq_j_c].max()):.2f} m/s "
+      f"at p={p_bar_t170c[int(np.argmax(u_bar_t170c[:, eq_j_c].values))]:.3f} bar")
+print(f"min equatorial u at day 1000: {float(u_bar_t170c[:, eq_j_c].min()):.2f} m/s "
+      f"at p={p_bar_t170c[int(np.argmin(u_bar_t170c[:, eq_j_c].values))]:.3f} bar")
+""")
+
+md(r"""
+**Like mode B, and unlike mode A, mode C produces real, sustained eddy
+activity** — eddy acceleration (~9.7e-6 m/s²) is comparable in magnitude
+to mode B's T170 value (section 12: ~1.1e-5 m/s²) and, unlike mode B, the
+day-1000 eddy-KE fraction (5.0%) has actually settled rather than still
+climbing — the KE trajectory itself plateaus cleanly by day 700-1000
+(100.3 → 102.0, essentially flat), a cleaner equilibration than either
+mode A (weak throughout) or mode B (still rising at day 1000, section
+12). This is consistent with mode C's inverted (cold-equator/hot-pole)
+forcing being just as effective at breaking the smooth, laminar mode-A
+state as mode B's banded forcing is — the two mechanisms clearly differ
+(smooth-but-inverted vs. banded), but both destabilize the flow in a way
+mode A's smooth-and-hot-equator pattern never does across any resolution
+tried this session. The zonal-mean u evolution figure shows a structured,
+evolving pattern very different from mode A's static two-lobed shape,
+though — like both A and B — not a full match to the paper's own
+multi-jet figures at a glance; a more careful comparison is deferred to
+once Isca's mode-C run completes and the same dinosaur-vs-Isca structural
+comparison used for modes A/B (sections 13-14) can be applied here too.
+
+Isca's own T170 mode-C run (300 days, same cap as A/B) is still in
+progress; the matching dinosaur-vs-Isca comparison will be added once it
+completes, alongside a final Phase 1 wrap-up section.
+""")
+
+# ---------------------------------------------------------------------------
+md(r"""
+## 16. Open questions / next steps
 
 - **Answering Stephen's standing question: do dinosaur and Isca behave
   similarly enough to use dinosaur going forward? Yes, on the evidence
