@@ -1035,7 +1035,7 @@ the runaway mode near the pole. The natural next question is exactly *how*
 it's over-damping things — checked directly below, since (as it turns out)
 "loosen the timescale" is not quite the right fix.
 
-**Clean-IC re-run result (resolves section 14's "decisive next step"), see
+**Clean-IC re-run result (resolves section 15's "decisive next step"), see
 the fourth row of the table below:** re-running SpeedyWeather.jl from a
 Jupiter-consistent isothermal initial condition
 (`speedyweather_jupiter/lian_showman_long_run_clean_ic.jl`) instead of the
@@ -1050,7 +1050,7 @@ stay essentially laminar at T85 while SpeedyWeather.jl — with a proper
 Jupiter IC — sustains substantial eddy activity is still open. Per
 Stephen's explicit de-prioritization of the SpeedyWeather.jl thread, this
 is being recorded as an honest open finding rather than chased further
-right now; see the updated section 14 bullet.
+right now; see the updated section 15 bullet.
 """)
 
 md(r"""
@@ -2547,8 +2547,150 @@ completes.
 
 # ---------------------------------------------------------------------------
 md(r"""
-## 14. Open questions / next steps
+## 14. dinosaur vs. Isca, T170: mode B comparison
 
+The demanding test: mode B is the case where real eddy/jet activity
+actually develops (sections 9/12), so agreement here is much more
+informative than mode A's mutual-laminar agreement in section 13. Isca's
+T170 mode B (300 days, same cap as mode A) has now completed. Comparing
+at day ~300 on *both* codebases (not `dinosaur`'s day-1000 endpoint) for
+a fair matched-time comparison, since Isca's run doesn't reach day 1000.
+""")
+
+code(r"""
+isca_files_modeB = sorted(glob.glob('../../../../../isca_data/lian_showman_jupiter_modeB_t170_1000day/run*/atmos_10day.nc'))
+isca_t170_modeB = xr.concat([xr.open_dataset(f, decode_times=False) for f in isca_files_modeB], dim='time').sortby('time')
+isca_t170_modeB = isca_t170_modeB.assign_coords(
+    time=('time', isca_t170_modeB.time.values - float(isca_t170_modeB.time.min()) + 10))
+
+print('grid:', isca_t170_modeB.sizes['lon'], 'x', isca_t170_modeB.sizes['lat'])
+print('all finite: temp =', bool(np.isfinite(isca_t170_modeB['temp'].values).all()),
+      ', ucomp =', bool(np.isfinite(isca_t170_modeB['ucomp'].values).all()))
+
+isca_ke_proxy_b = (0.5 * (isca_t170_modeB['ucomp']**2 + isca_t170_modeB['vcomp']**2)).mean(['lon', 'lat', 'pfull']).compute()
+for d in [10, 50, 100, 150, 200, 250, 300]:
+    idx = int(np.argmin(np.abs(isca_t170_modeB.time.values - d)))
+    print(f"day~{d:3d}: domain-mean KE proxy = {float(isca_ke_proxy_b.isel(time=idx)):.4f}")
+""")
+
+md(r"""
+Unlike mode A's clean plateau, **KE is still rising steeply at day 300**
+(day 250 → 300 alone is a ~23% increase) — mode B is a genuinely slower-
+equilibrating regime on Isca too, mirroring `dinosaur`'s own mode-B KE
+trajectory (section 12: still rising at day 1000). Neither codebase's
+mode-B run has reached a true equilibrium within its compute budget —
+worth remembering when reading the structural comparison below as a
+matched-*transient* comparison, not a matched-*equilibrium* one.
+""")
+
+code(r"""
+d_idx_300b = int(np.argmin(np.abs(t170_modeB.time.values - 300)))
+i_idx_300b = int(np.argmin(np.abs(isca_t170_modeB.time.values - 300)))
+d_u_300b = t170_modeB['u'].isel(time=d_idx_300b).mean('lon').compute().values
+i_u_300b = isca_t170_modeB['ucomp'].isel(time=i_idx_300b).mean('lon').compute().values
+isca_lat_b = isca_t170_modeB.lat.values
+isca_p_bar_b = isca_t170_modeB.pfull.values / 1000.0
+
+fig, axes = plt.subplots(1, 2, figsize=(11, 5), sharey=True)
+vmax = max(np.abs(d_u_300b).max(), np.abs(i_u_300b).max(), 1.0)
+pcm0 = axes[0].pcolormesh(lat_t170b, p_bar_t170b, d_u_300b, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+axes[0].set_title(f'dinosaur, day {int(t170_modeB.time.values[d_idx_300b])}')
+pcm1 = axes[1].pcolormesh(isca_lat_b, isca_p_bar_b, i_u_300b, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+axes[1].set_title(f'Isca, day {int(isca_t170_modeB.time.values[i_idx_300b])}')
+for ax in axes:
+    ax.set_yscale('log')
+    ax.invert_yaxis()
+    ax.axhline(10, color='k', linestyle='--', lw=1)
+    ax.set_xlabel('latitude [deg]')
+axes[0].set_ylabel('pressure [bar]')
+fig.colorbar(pcm1, ax=axes, shrink=0.85, label='u [m/s]')
+fig.suptitle('T170, mode B, day ~300: dinosaur vs. Isca zonal-mean u', y=1.03)
+plt.show()
+""")
+
+code(r"""
+# equatorial column detail + eddy diagnostics, both codebases, matched day ~300
+eq_j_d = int(np.argmin(np.abs(lat_t170b)))
+eq_j_i = int(np.argmin(np.abs(isca_lat_b)))
+d_u_bar_300b = t170_modeB['u'].isel(time=d_idx_300b).mean('lon').compute()
+i_u_bar_300b = isca_t170_modeB['ucomp'].isel(time=i_idx_300b).mean('lon').compute()
+
+print(f"dinosaur day {int(t170_modeB.time.values[d_idx_300b])}: max eastward equatorial u = "
+      f"{float(d_u_bar_300b[:, eq_j_d].max()):.2f} m/s at p={p_bar_t170b[int(np.argmax(d_u_bar_300b[:, eq_j_d].values))]:.2f} bar, "
+      f"min = {float(d_u_bar_300b[:, eq_j_d].min()):.2f} m/s at p={p_bar_t170b[int(np.argmin(d_u_bar_300b[:, eq_j_d].values))]:.2f} bar")
+print(f"Isca     day {int(isca_t170_modeB.time.values[i_idx_300b])}: max eastward equatorial u = "
+      f"{float(i_u_bar_300b[:, eq_j_i].max()):.2f} m/s at p={isca_p_bar_b[int(np.argmax(i_u_bar_300b[:, eq_j_i].values))]:.2f} bar, "
+      f"min = {float(i_u_bar_300b[:, eq_j_i].min()):.2f} m/s at p={isca_p_bar_b[int(np.argmin(i_u_bar_300b[:, eq_j_i].values))]:.2f} bar")
+
+d_window = (t170_modeB.time.values >= 200) & (t170_modeB.time.values <= 300)
+d_sub = t170_modeB.isel(time=d_window)
+d_u_w, d_v_w = d_sub['u'].compute(), d_sub['v'].compute()
+d_mom_flux_300 = lsd.eddy_flux(d_u_w, d_v_w)
+d_accel_300 = lsd.meridional_divergence(d_mom_flux_300['total'], radius=RADIUS_JUP)
+
+isca_window_b = isca_t170_modeB.time.values >= (isca_t170_modeB.time.values.max() - 100)
+isca_sub_b = isca_t170_modeB.isel(time=isca_window_b)
+isca_u_w_b = isca_sub_b['ucomp'].rename({'pfull': 'level'}).compute()
+isca_v_w_b = isca_sub_b['vcomp'].rename({'pfull': 'level'}).compute()
+isca_mom_flux_b = lsd.eddy_flux(isca_u_w_b, isca_v_w_b)
+isca_accel_b = lsd.meridional_divergence(isca_mom_flux_b['total'], radius=RADIUS_JUP)
+
+print()
+print(f"{'run':28s} {'max |eddy accel| (m/s^2)':>26s}")
+print(f"{'dinosaur, T170, mode B (day~300)':28s} {float(np.abs(d_accel_300).max()):26.3e}")
+print(f"{'Isca, T170, mode B (day~300)':28s} {float(np.abs(isca_accel_b).max()):26.3e}")
+""")
+
+md(r"""
+**Strong agreement at matched time, both quantitatively and structurally
+— the best dinosaur/Isca match found in this whole comparison.** Both
+codebases show the same qualitative equatorial jet at day ~300: a modest
+eastward jet (dinosaur ~13 m/s, Isca ~11 m/s) peaking at almost exactly
+the same depth (~1.1-1.2 bar), sitting above a westward flow of similar
+magnitude and sign at greater depth (dinosaur ~-18 m/s at ~7.5 bar, Isca
+~-22 m/s at ~9.4 bar). Eddy acceleration is within a factor of ~1.4 of
+each other (~1.1e-5 vs ~1.5e-5 m/s²) — the closest quantitative match of
+any comparison in this notebook. This is a genuinely demanding test
+(mode B, the case with real dynamics) passed convincingly, not just the
+mutual-laminar agreement of mode A.
+
+**One honest caveat, not glossed over**: `dinosaur`'s own day-1000
+endpoint (section 12) looks meaningfully different from this day-300
+snapshot — a much stronger, more vertically complex equatorial structure
+develops between day 300 and 1000 (strong retrograde flow near the top,
+a higher eastward peak deeper down). Since Isca's run is capped at 300
+days (compute-budget decision, `WEEK_PLAN_2026-08-28.md`), **whether Isca
+would follow the same further evolution past day 300 is genuinely
+unknown** — not chased further here, given the deliberate cap, but worth
+flagging rather than implying the day-300 agreement extends to day 1000
+by default.
+""")
+
+# ---------------------------------------------------------------------------
+md(r"""
+## 15. Open questions / next steps
+
+- **Answering Stephen's standing question: do dinosaur and Isca behave
+  similarly enough to use dinosaur going forward? Yes, on the evidence
+  gathered so far.** Mode A: both codebases stay essentially laminar at
+  T170, agreeing at the noise-floor level (section 13). Mode B — the
+  demanding test, since that's where real dynamics develops — shows the
+  closest quantitative match found anywhere in this notebook: matched
+  equatorial jet depth and sign structure, eddy acceleration within a
+  factor of ~1.4 (section 14). Both agreement points hold at T170, the
+  paper's own resolution, not just at the coarser T85/T213 grids used
+  earlier. The one real caveat: `dinosaur`'s much longer mode-B run (1000
+  vs. Isca's compute-capped 300 days) develops further structure Isca's
+  run can't confirm or rule out — not a disagreement, just an untested
+  regime. Combined with the ~7.5x GPU speed advantage measured at this
+  same resolution (section 13), this supports Stephen's plan to use
+  `dinosaur` for Phase 2/3 going forward.
+  **Mode C decision (per the plan's decision rule, remaining-steps #4):**
+  dinosaur A+B and Isca A+B are now all in hand, both "look sensible"
+  (finite, right sign of behavior, mode B shows real jet structure on
+  both codebases) — clearing the bar for launching mode C on both
+  codebases. Launched immediately after this analysis; see the plan doc's
+  status section for progress.
 - **Newest, biggest finding: mode B produces real, paper-magnitude eddy
   activity at both T85 and the paper's own T170 resolution, while mode A
   never does at any resolution tried (T85/T213/T170) — the isolation
