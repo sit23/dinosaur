@@ -50,6 +50,19 @@ REDUCED_RADIUS = 25559e3 * units.m
 REDUCED_OMEGA = 1.0124e-4 / units.s
 REDUCED_GRAVITY = 7.77 * units.m / units.s**2
 
+# `scales.DEFAULT_SCALE` nondimensionalizes lengths/times using *real*
+# Jupiter's RADIUS/OMEGA -- passing a different `radius_si` to `from_si()`
+# alone leaves `coords.horizontal.radius` (always 1.0 by construction) out
+# of sync with `physics_specs.radius` (which would come out as
+# REDUCED_RADIUS/RADIUS =/= 1.0), raising `PrimitiveEquations`'
+# consistency check. A custom scale built from the *same* reduced
+# radius/omega keeps the nondimensional radius at exactly 1.0, matching the
+# grid. Mass/temperature scale left the same as `DEFAULT_SCALE`
+# (1 kg, 1 degK) -- only length/time change for this trick.
+REDUCED_SCALE = dinosaur.scales.Scale(
+    REDUCED_RADIUS, 1 / (2 * REDUCED_OMEGA), 1 * units.kilogram, 1 * units.degK
+)
+
 OUTPUT_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     'runs',
@@ -74,6 +87,7 @@ def main():
       radius_si=REDUCED_RADIUS,
       angular_velocity_si=REDUCED_OMEGA,
       gravity_acceleration_si=REDUCED_GRAVITY,
+      scale=REDUCED_SCALE,
   )
 
   state, ref_temps, orography = jgu.initial_state(coords, physics_specs, p0=P0)
