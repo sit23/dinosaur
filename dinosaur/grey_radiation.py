@@ -43,6 +43,8 @@ planet's interior heat) is deposited directly as a temperature tendency in
 the bottom-most layer.
 """
 
+from typing import Callable
+
 from dinosaur import coordinate_systems
 from dinosaur import primitive_equations
 from dinosaur import scales
@@ -163,13 +165,16 @@ def radiative_heating_rate(
 
 
 def internal_heat_tendency(
-    p_half: jnp.ndarray, flux_heat_gp: float, gravity: float, cp: float
+    p_half: jnp.ndarray, flux_heat_gp: float | jnp.ndarray, gravity: float,
+    cp: float,
 ) -> jnp.ndarray:
-  """Temperature tendency from a constant internal heat flux.
+  """Temperature tendency from an internal heat flux (scalar or per-column).
 
   The flux is deposited entirely in the bottom-most layer, matching Isca's
   `gp_surface_flux` (a fixed interior heat flux, not a true radiative
-  boundary condition).
+  boundary condition). `flux_heat_gp` may be a scalar (uniform flux) or an
+  array broadcastable against `p_half`'s horizontal dimensions (e.g. a
+  latitude-dependent profile) -- ordinary broadcasting handles both.
   """
   n_layers = p_half.shape[0] - 1
   bottom_dp = p_half[-1] - p_half[-2]
@@ -200,7 +205,9 @@ class GiantPlanetGreyRadiation(time_integration.ExplicitODE):
       back_scatter: float = 0.398,
       surface_albedo: float = 0.0,
       solar_constant: Quantity = 50.7 * scales.units.W / scales.units.m**2,  # pyrefly: ignore[unsupported-operation]
-      flux_heat_gp: Quantity = 5.7 * scales.units.W / scales.units.m**2,  # pyrefly: ignore[unsupported-operation]
+      flux_heat_gp: (
+          Quantity | Callable[[typing.Array], Quantity]
+      ) = 5.7 * scales.units.W / scales.units.m**2,  # pyrefly: ignore[unsupported-operation]
   ):
     """Initialize GiantPlanetGreyRadiation.
 
@@ -227,8 +234,15 @@ class GiantPlanetGreyRadiation(time_integration.ExplicitODE):
         a giant planet with no real surface.
       solar_constant: mean incident stellar flux at the top of the
         atmosphere.
-      flux_heat_gp: constant internal heat flux deposited in the bottom-most
-        layer, representing a giant planet's interior heat.
+      flux_heat_gp: internal heat flux deposited in the bottom-most layer,
+        representing a giant planet's interior heat. Either a constant
+        `Quantity` (the default, uniform in latitude/longitude -- backwards
+        compatible with every earlier use of this class) or a callable
+        taking the nodal latitude array (radians, same shape as `p_half`'s
+        horizontal dimensions) and returning a `Quantity` array of the same
+        shape, for a latitudinally-varying profile (e.g. a Pirraglia-style
+        polar-enhanced flux, following the poster's motivation for Phase 3
+        of `WEEK_PLAN_2026-08-28.md`).
     """
     self.coords = coords
     self.physics_specs = physics_specs
@@ -242,7 +256,6 @@ class GiantPlanetGreyRadiation(time_integration.ExplicitODE):
     self.stefan_boltzmann = physics_specs.nondimensionalize(
         scales.STEFAN_BOLTZMANN
     )
-    self.flux_heat_gp = physics_specs.nondimensionalize(flux_heat_gp)
 
     # Delta-Eddington corrections for shortwave scattering (Isca's `gp_albedo`
     # and `Ga_asym`; renamed here to avoid colliding with `surface_albedo`,
@@ -261,6 +274,10 @@ class GiantPlanetGreyRadiation(time_integration.ExplicitODE):
     solar_constant_nondim = physics_specs.nondimensionalize(solar_constant)
     # Non-seasonal, zonally-uniform insolation (no diurnal/seasonal cycle).
     self.insolation = (solar_constant_nondim / np.pi) * np.cos(self.lat)
+
+    if callable(flux_heat_gp):
+      flux_heat_gp = flux_heat_gp(self.lat)
+    self.flux_heat_gp = physics_specs.nondimensionalize(flux_heat_gp)
 
     self.boundaries = self.coords.vertical.boundaries[:, np.newaxis, np.newaxis]
 

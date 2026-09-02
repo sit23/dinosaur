@@ -177,6 +177,81 @@ class GiantPlanetGreyRadiationTest(parameterized.TestCase):
         np.all(np.isfinite(explicit_terms.temperature_variation))
     )
 
+  def test_latitude_dependent_flux_heat_gp(self):
+    units = scales.units
+    layers = 20
+    coords = coordinate_systems.CoordinateSystem(
+        horizontal=spherical_harmonic.Grid.T21(),
+        vertical=sigma_coordinates.SigmaCoordinates.equidistant_log(layers, 11),
+    )
+    physics_specs = primitive_equations.PrimitiveEquationsSpecs.from_si()
+    p0 = 25e5 * units.pascal
+
+    initial_state_fn, aux_features = (
+        primitive_equations_states.isothermal_rest_atmosphere(
+            coords, physics_specs, p0=p0, p1=0.0 * units.pascal
+        )
+    )
+    ref_temps = aux_features[xarray_utils.REF_TEMP_KEY]
+    state = initial_state_fn(rng_key=jax.random.PRNGKey(0))
+
+    scalar_flux = 5.7 * units.W / units.m**2
+    radiation_scalar = grey_radiation.GiantPlanetGreyRadiation(
+        coords=coords,
+        physics_specs=physics_specs,
+        reference_temperature=ref_temps,
+        p0=p0,
+        flux_heat_gp=scalar_flux,
+    )
+    radiation_const_array = grey_radiation.GiantPlanetGreyRadiation(
+        coords=coords,
+        physics_specs=physics_specs,
+        reference_temperature=ref_temps,
+        p0=p0,
+        flux_heat_gp=lambda lat: 5.7 * units.W / units.m**2 * np.ones_like(lat),
+    )
+    # A spatially-uniform callable should reproduce the scalar case exactly.
+    np.testing.assert_allclose(
+        radiation_const_array.flux_heat_gp, radiation_scalar.flux_heat_gp
+    )
+    terms_scalar = radiation_scalar.explicit_terms(state)
+    terms_const_array = radiation_const_array.explicit_terms(state)
+    np.testing.assert_allclose(
+        terms_scalar.temperature_variation,
+        terms_const_array.temperature_variation,
+    )
+
+    # A polar-enhanced profile (flux doubles from equator to pole) should
+    # shift the internal-heat-driven bottom-layer tendency the same way:
+    # larger near the poles than at the equator.
+    def polar_enhanced(lat):
+      return (5.7 + 5.7 * np.sin(lat) ** 2) * units.W / units.m**2
+
+    radiation_polar = grey_radiation.GiantPlanetGreyRadiation(
+        coords=coords,
+        physics_specs=physics_specs,
+        reference_temperature=ref_temps,
+        p0=p0,
+        flux_heat_gp=polar_enhanced,
+    )
+    self.assertEqual(radiation_polar.flux_heat_gp.shape, coords.horizontal.nodal_shape)
+
+    nodal_surface_pressure = np.exp(
+        coords.horizontal.to_nodal(state.log_surface_pressure)
+    )
+    p_half = radiation_polar.half_level_pressure(nodal_surface_pressure)
+    tendency_polar = grey_radiation.internal_heat_tendency(
+        p_half, radiation_polar.flux_heat_gp, physics_specs.g, physics_specs.Cp
+    )
+    bottom_tendency = tendency_polar[-1]
+    # `lat`'s nodal mesh is `[longitude, latitude]` -- fix longitude=0, vary
+    # the second axis.
+    equator_j = np.argmin(np.abs(radiation_polar.lat[0, :]))
+    pole_j = np.argmax(np.abs(radiation_polar.lat[0, :]))
+    self.assertGreater(
+        np.abs(bottom_tendency[0, pole_j]), np.abs(bottom_tendency[0, equator_j])
+    )
+
 
 if __name__ == '__main__':
   absltest.main()
