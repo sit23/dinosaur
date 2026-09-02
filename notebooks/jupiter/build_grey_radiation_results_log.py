@@ -229,9 +229,10 @@ p_bar = sigma * ps / 1e5
 print('T range at day 3000:', float(t_last.min()), float(t_last.max()))
 print('max |u| (zonal-mean) at day 3000:', float(np.abs(u_last.mean('lon')).max()))
 
-tmin_idx = np.unravel_index(np.argmin(t_last.values), t_last.values.shape)
-k = tmin_idx[0]
-print(f"coldest point at p={p_bar[k]:.3f} bar, lat={lat[tmin_idx[1]]:.1f}, T={float(t_last.values[tmin_idx]):.1f}K")
+tmin_idx = t_last.argmin(...)  # dict of dim -> index, avoids raw-axis-order bugs
+k = int(tmin_idx['level'])
+print(f"coldest point at p={p_bar[k]:.3f} bar, lat={float(t_last.isel(tmin_idx).lat):.1f}, "
+      f"T={float(t_last.isel(tmin_idx)):.1f}K")
 
 t_zm_k = t_last.isel(level=k).mean('lon')
 print(f"zonal-mean T at that level, by latitude: {np.round(t_zm_k.values[::16], 1)}")
@@ -440,18 +441,92 @@ these diagnostics through the actual `GiantPlanetGreyRadiation`/
 model itself does it, rather than a hand-rolled zonal-mean shortcut).
 """)
 
+md(r"""
+### Extended to 6000 days: the suppression is real and growing, but eddies never appear
+
+Both cases were cheap enough (~34 min/1000 days) to extend a further
+3000 days, to check whether the day-3000 picture above was just an early
+transient. It wasn't — the same qualitative picture holds, more clearly:
+""")
+
+code(r"""
+polar6k = load_run('grey_radiation_polar_t85_3000day')  # now covers 6000 days
+const6k = load_run('grey_radiation_t85_1000day')  # now covers 6000 days
+
+for d in [3000, 4000, 5000, 6000]:
+    idx = int(np.argmin(np.abs(polar6k.time.values - d)))
+    idxc = int(np.argmin(np.abs(const6k.time.values - d)))
+    ke_c = float(const6k['total_kinetic_energy'].values[idxc])
+    ke_p = float(polar6k['total_kinetic_energy'].values[idx])
+    print(f"day {d}: const KE={ke_c:.4f}  polar KE={ke_p:.4f}  ratio={ke_p / ke_c:.3f}")
+
+for label, ds in [('const', const6k), ('polar', polar6k)]:
+    window = ds.time.values >= (ds.time.values.max() - 500)
+    sub = ds.isel(time=window)
+    u, v = sub['u'].compute(), sub['v'].compute()
+    mom_flux = lsd.eddy_flux(u, v)
+    accel = lsd.meridional_divergence(mom_flux['total'], radius=REDUCED_RADIUS)
+    print(f"{label}: max |eddy accel| at day 6000 (last 500 days) = {float(np.abs(accel).max()):.3e} m/s^2")
+""")
+
+md(r"""
+**The suppression effect is real and strengthening over time, not a
+day-3000 artifact** — the polar/const KE ratio drops steadily from 0.74
+(day 3000) to 0.63 (day 6000), a clear, monotonic trend rather than
+noise. Wind speeds also roughly doubled in both cases over the extension
+(max |u| ~7.5 → ~13 m/s), confirming both are still actively developing.
+
+**But eddy acceleration is still exactly at the noise floor in both
+cases even at day 6000** — no eddy activity has appeared in either run
+across the full 6000 days tried. Combined with the very weak equator-pole
+temperature contrast found in section 3 (~0.2-0.4K), the most likely
+explanation is that this specific configuration's meridional temperature
+gradient simply never crosses whatever threshold triggers baroclinic
+instability — a *qualitatively* different dynamical regime from the
+poster's own GCM result, not merely an earlier stage of the same one.
+**This is a genuine, honest negative result on the poster's central
+eddy-based mechanism** (jet reversal via suppressed baroclinic
+instability): within 6000 days at this resolution/configuration, there
+are no eddies to suppress in either case, so that specific mechanism
+cannot be checked here, however long the run continues. What *is* robust
+and reproducible across both timescales tested: **polar-enhanced flux
+produces a real, strengthening suppression of the axisymmetric
+overturning circulation itself** — same spatial pattern, uniformly
+weaker amplitude, and the gap widens over time. This is a related but
+distinct finding from the poster's own eddy-suppression story, not a
+replication of it. Not extended further beyond 6000 days (two extensions
+already; per the plan's own budget-discipline practice, this is the
+point to write up the honest picture rather than keep chasing an
+uncertain eddy transition indefinitely).
+""")
+
 # ---------------------------------------------------------------------------
 md(r"""
 ## 6. Open questions / next steps
 
-- **dinosaur's grey-radiation baseline is usable but not fully
-  equilibrated.** 3000 days shows smooth, physically sensible structure
-  (weak winds, a real radiative cold-trap layer near 1.4 bar) but KE is
-  still climbing with an accelerating, not decelerating, growth rate —
-  genuinely unresolved whether this saturates soon or keeps growing for
-  much longer, the way Phase 1's mode-B/C Lian-Showman cases took
-  hundreds of days to develop. Worth a longer run later if time allows,
-  but not blocking Phase 3's *relative* comparison.
+- **Bottom-line answer on Phase 3, after extending both runs to 6000
+  days: a real, reproducible, strengthening suppression of the
+  axisymmetric circulation under polar-enhanced flux, but no eddy-based
+  mechanism to compare against the poster's own headline finding.** The
+  polar/const KE ratio drops steadily from 0.74 (day 3000) to 0.63 (day
+  6000) — a genuine, growing effect, not a transient. But eddy
+  acceleration stayed at the exact numerical noise floor in *both* cases
+  across the full 6000 days (section 5) — this configuration's very weak
+  equator-pole temperature contrast (~0.2-0.4K, section 3) appears to sit
+  below whatever threshold triggers baroclinic instability at all, so
+  there is no eddy activity in either case to be suppressed. This means
+  the poster's specific mechanism (jet reversal via suppressed baroclinic
+  instability) genuinely cannot be tested in this configuration, however
+  long it runs — a qualitatively different dynamical regime from the
+  poster's own GCM, not an earlier stage of the same one. The overturning-
+  circulation suppression finding is real and worth reporting on its own
+  terms, just not a replication of the poster's central result.
+- **dinosaur's grey-radiation baseline is usable but still not fully
+  equilibrated even at 6000 days** — KE growth has become roughly linear
+  (no longer accelerating, unlike days 1000-3000) but still shows no sign
+  of plateauing. Not extended a third time, per the plan's own
+  budget-discipline practice; a genuinely converged run is real follow-up
+  work, not something to keep chasing during this autonomous week.
 - **Isca-side Phase 2 validation failed and is unresolved** — crashes in
   `matrix_invert.f90` before the first timestep, cause not identified
   (vertical grid ruled out via the one-retry rule). A real, open bug for
@@ -460,18 +535,6 @@ md(r"""
 - **No dinosaur-vs-Isca structural comparison for Phase 2** (unlike
   Phase 1's sections 13/14/16) — Isca-side data doesn't exist yet.
   Revisit if the Isca crash gets resolved later.
-- **Phase 3's headline poster comparisons (jet reversal, suppressed
-  baroclinic instability) genuinely can't be assessed yet — not a
-  negative result, an inconclusive one.** Both the constant and
-  polar-enhanced cases are still eddy-free at day 3000 (section 5),
-  so there's no baroclinic instability present in either case to compare
-  suppression against. What *is* measurable at this stage: the
-  polar-enhanced case shows a real, uniform ~15-30% weakening of the
-  zonal-mean circulation at essentially every latitude (not a
-  latitude-selective or sign-changing effect) and ~25% lower total KE by
-  day 3000 — consistent in *direction* with the poster's "suppressed
-  dynamics" finding, but a much subtler, earlier-stage signal than the
-  poster's own (presumably much longer, fully-equilibrated) result.
 - **TOA imbalance and polar convective heat transport — not reliably
   computed, needs a proper follow-up rather than a hand-rolled zonal-mean
   shortcut.** Two concrete implementation bugs found and documented
@@ -481,17 +544,19 @@ md(r"""
   zeroing out real per-column convection. The fix is straightforward in
   principle (run the actual `GiantPlanetGreyRadiation`/
   `DryConvectiveAdjustment` instances per-column, matching how the model
-  itself computes these, rather than reconstructing formulas by hand) but
-  wasn't completed given the week's time budget.
-- **Next steps, in priority order**: (1) let both Phase 3 runs continue
-  further if time allows, to reach the more clearly eddying, structured
-  regime the poster's own results describe — this is the single biggest
-  lever on getting a real answer to the science question; (2) properly
-  implement the TOA-imbalance and convective-heat-transport diagnostics
-  via the model's own per-column machinery; (3) revisit the Isca
-  `matrix_invert.f90` crash with fresh eyes if a future session has time
-  to spare on it, since Phase 2's Isca-side validation is still
-  incomplete.
+  itself does it, rather than reconstructing formulas by hand) but wasn't
+  completed given the week's time budget.
+- **Next steps, in priority order**: (1) understand *why* this
+  configuration never develops baroclinic eddies — check whether a
+  stronger equator-pole gradient (e.g. a larger `dTy`-equivalent, or
+  different `sw_tau_0`/`lw_tau_0` to change the radiative equilibrium
+  profile's latitudinal contrast) crosses the instability threshold, since
+  the current weak-gradient regime can't address the poster's actual
+  mechanism at any run length; (2) properly implement the TOA-imbalance
+  and convective-heat-transport diagnostics via the model's own
+  per-column machinery; (3) revisit the Isca `matrix_invert.f90` crash
+  with fresh eyes if a future session has time to spare on it, since
+  Phase 2's Isca-side validation is still incomplete.
 """)
 
 nb['cells'] = cells
