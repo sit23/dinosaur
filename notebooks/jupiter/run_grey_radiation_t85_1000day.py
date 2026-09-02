@@ -41,12 +41,16 @@ P0 = 25e5 * units.pascal  # 25 bar, Stephen's standing instruction
 DT = 10 * units.minute
 SAVE_EVERY = 10 * units.day
 CHECKPOINT_EVERY = 50 * units.day
-TOTAL_TIME = 3000 * units.day
-# Extended from the original 1000-day target (2026-09-02): KE was still
-# rising steadily at day 1000 (0.006 -> 0.26, no plateau) -- not yet at
-# statistical equilibrium. Cheap to extend (~34 min/1000 days on GPU) and
-# `run_integration_chunked` resumes from the existing checkpoint rather
-# than restarting, so this is a safe, low-cost extension.
+TOTAL_TIME = 6000 * units.day
+# Extended twice now (2026-09-02): 1000 -> 3000 days because KE hadn't
+# plateaued (still accelerating growth at day 3000: delta-KE per 500-day
+# window rising, not falling); 3000 -> 6000 because Phase 3's comparison
+# (grey_radiation_results_log.ipynb section 5) found neither the
+# constant nor polar-enhanced case had developed real eddy activity by
+# day 3000 -- reaching a genuinely eddying, structured regime is the
+# single biggest lever on actually answering the science question, and
+# this run is cheap (~34 min/1000 days on GPU). Resumes from the
+# existing 3000-day checkpoint, not a restart.
 
 # Lian & Showman's own smaller-planet parameters -- see
 # run_grey_radiation_t85_smoketest.py's comments for why a matching custom

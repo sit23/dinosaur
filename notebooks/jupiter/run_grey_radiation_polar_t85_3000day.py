@@ -55,7 +55,11 @@ P0 = 25e5 * units.pascal  # 25 bar, Stephen's standing instruction
 DT = 10 * units.minute
 SAVE_EVERY = 10 * units.day
 CHECKPOINT_EVERY = 50 * units.day
-TOTAL_TIME = 3000 * units.day  # matches the constant-flux baseline's duration
+TOTAL_TIME = 6000 * units.day  # matches the constant-flux baseline's extended duration
+# Extended from 3000 days (2026-09-02): matching run_grey_radiation_t85_1000day.py's
+# extension to 6000 days for the same reason (neither case had developed real eddy
+# activity by day 3000; see grey_radiation_results_log.ipynb section 5). Resumes
+# from the existing 3000-day checkpoint.
 
 REDUCED_RADIUS = 25559e3 * units.m
 REDUCED_OMEGA = 1.0124e-4 / units.s
