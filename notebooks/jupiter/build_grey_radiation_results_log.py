@@ -29,16 +29,17 @@ def code(text):
 
 # ---------------------------------------------------------------------------
 md(r"""
-# Jupiter GCM results log — grey-radiation (Phase 2)
+# Jupiter GCM results log — grey-radiation (Phases 2-3)
 
-Phase 2 of `WEEK_PLAN_2026-08-28.md`: the Schneider & Liu (2009) grey-gas
-two-stream radiation + dry convective adjustment Jupiter GCM
+Phases 2-3 of `WEEK_PLAN_2026-08-28.md`: the Schneider & Liu (2009)
+grey-gas two-stream radiation + dry convective adjustment Jupiter GCM
 (`dinosaur/grey_radiation.py`/`dry_convection.py`, ported earlier in this
 project's history, verified against the Fortran source with no bugs found
-during this phase's prep work), compared between `dinosaur` and Isca.
-Follows `results_log.ipynb`'s Phase 1 (Lian-Showman relaxation forcing)
-comparison — new notebook since that one's already substantial (17
-sections) and this is a natural phase boundary.
+during this phase's prep work), compared between `dinosaur` and Isca
+(Phase 2), then the actual science question — a latitude-varying internal
+heat flux (Phase 3). Follows `results_log.ipynb`'s Phase 1 (Lian-Showman
+relaxation forcing) comparison — new notebook since that one's already
+substantial (17 sections) and this is a natural phase boundary.
 
 **Contents**
 1. Reduced-radius parameters and the `Scale` gotcha
@@ -46,7 +47,8 @@ sections) and this is a natural phase boundary.
 3. dinosaur T85 full run: 1000 days, then extended to 3000 (KE hadn't
    plateaued)
 4. Isca: smoke test failed, documented, not resolved
-5. Open questions / next steps
+5. Phase 3: polar-enhanced flux vs. constant baseline
+6. Open questions / next steps
 """)
 
 code(r"""
@@ -315,7 +317,132 @@ explicit decision rule for exactly this scenario.
 
 # ---------------------------------------------------------------------------
 md(r"""
-## 5. Open questions / next steps
+## 5. Phase 3: polar-enhanced flux vs. constant baseline
+
+The actual science question. `flux_heat_gp` generalized to accept a
+latitude-dependent callable (tested in `grey_radiation_test.py`); profile
+grounded directly in a fresh read of Pirraglia (1984)'s actual figure
+(`papers/thomson_poster_final.pdf`'s Figure 1, not worked from memory):
+`flux(lat) = flux0*(1 + 2*sin(lat)^2)`, `flux0=3.42 W/m^2`, giving a 3x
+pole/equator ratio (matching both the read-off curve and the poster's own
+text) and an area-weighted global mean of exactly 5.7 W/m^2 (matching
+section 3's constant-flux baseline) — isolating the flux's *spatial
+distribution* from its *total*. Run for the same 3000 days as the
+baseline, same grid/reduced-radius constants otherwise.
+""")
+
+code(r"""
+polar = load_run('grey_radiation_polar_t85_3000day')
+const = load_run('grey_radiation_t85_1000day')  # the baseline, same duration
+
+print('grid:', polar.sizes['lon'], 'x', polar.sizes['lat'], 'levels:', polar.sizes['level'])
+ke_polar = polar['total_kinetic_energy'].values
+print('all finite:', bool(np.isfinite(ke_polar).all()))
+for d in [500, 1000, 1500, 2000, 2500, 3000]:
+    idx = int(np.argmin(np.abs(polar.time.values - d)))
+    idx_c = int(np.argmin(np.abs(const.time.values - d)))
+    print(f"day {d:4d}: KE const={float(const['total_kinetic_energy'].values[idx_c]):.4f}  "
+          f"KE polar={ke_polar[idx]:.4f}")
+""")
+
+md(r"""
+**Both cases stay finite and comparable in overall magnitude, with the
+polar-enhanced case growing somewhat more slowly** — 1.47 vs. 1.99 by day
+3000 (~25% lower). This is a real, measurable difference and its
+*direction* (polar-enhanced flux → weaker circulation) is consistent with
+the poster's qualitative finding of suppressed dynamics in the strong
+polar-forcing case — but neither case has reached equilibrium yet
+(section 3), so this specific ratio shouldn't be over-interpreted.
+""")
+
+code(r"""
+import lian_showman_diagnostics as lsd
+
+REDUCED_RADIUS = 25559e3
+
+for label, ds in [('const', const), ('polar', polar)]:
+    window = ds.time.values >= (ds.time.values.max() - 500)
+    sub = ds.isel(time=window)
+    u, v = sub['u'].compute(), sub['v'].compute()
+    mom_flux = lsd.eddy_flux(u, v)
+    accel = lsd.meridional_divergence(mom_flux['total'], radius=REDUCED_RADIUS)
+    print(f"{label}: max |eddy accel| (last 500 days) = {float(np.abs(accel).max()):.3e} m/s^2")
+""")
+
+md(r"""
+**Neither case has developed meaningful eddy activity yet** — both eddy
+accelerations are ~1-2e-9 m/s², the same noise-floor magnitude as Phase
+1's fully-laminar Lian-Showman mode-A cases (section 13 of
+`results_log.ipynb`). This means the poster's headline dynamical findings
+(equatorial jet reversal, suppressed baroclinic instability/eddy momentum
+flux away from the equator) genuinely can't be checked yet — there's no
+baroclinic instability present in *either* case at this stage to compare,
+let alone find suppressed. This is consistent with, and reinforces,
+section 3's honest conclusion that 3000 days isn't enough to reach
+equilibrium for this configuration.
+""")
+
+code(r"""
+lat = polar.lat.values
+sigma = polar.level.values
+ps_p = float(polar['surface_pressure'].mean())
+p_bar_p = sigma * ps_p / 1e5
+p15_idx = int(np.argmin(np.abs(p_bar_p - 1.5)))  # matching the poster's Fig. 8/9 level
+
+u_bar_polar = polar['u'].isel(time=-1).mean('lon').compute()
+u_bar_const = const['u'].isel(time=-1).mean('lon').compute()
+
+fig, ax = plt.subplots(figsize=(8, 4.5))
+ax.plot(lat, u_bar_const.isel(level=p15_idx), label='constant flux')
+ax.plot(lat, u_bar_polar.isel(level=p15_idx), label='polar-enhanced flux')
+ax.axhline(0, color='gray', lw=0.5)
+ax.set_xlabel('latitude [deg]')
+ax.set_ylabel('zonal-mean u [m/s]')
+ax.set_title(f'Zonal-mean u at p~{p_bar_p[p15_idx]:.2f} bar (cf. poster Fig. 9)')
+ax.legend()
+plt.show()
+
+print('max |u| anywhere (const):', float(np.abs(const["u"].isel(time=-1)).max().compute()))
+print('max |u| anywhere (polar):', float(np.abs(polar["u"].isel(time=-1)).max().compute()))
+""")
+
+md(r"""
+**At 1.5 bar (the poster's own comparison level), the two cases show
+nearly the same spatial *pattern* — not a jet reversal, but a uniform
+~15-30% weakening of the polar-enhanced case at essentially every
+latitude** (e.g. at ±55°: const ~1.21 m/s vs. polar ~0.86 m/s). No sign
+of the equatorial jet changing sign, and no sign of jet formation being
+selectively suppressed at mid-to-high latitudes relative to the equator
+— both cases are still dominated by a smooth, weak, roughly symmetric
+circulation at this stage, not the structured multi-jet states the
+poster's (presumably much longer-run, fully-equilibrated) GCM shows.
+
+**TOA radiative imbalance and polar convective heat transport — attempted,
+not reliably obtained, documented honestly rather than reporting
+suspect numbers.** Tried reconstructing both directly from the saved
+zonal-mean temperature field using `grey_radiation.py`/`dry_convection.py`'s
+own functions (not re-deriving formulas by hand, to avoid exactly this
+kind of error) but ran into two real implementation problems: (1) the TOA
+calculation produced an implausibly large outgoing longwave flux
+(~163 W/m² vs. an expected ~15-20 W/m² balancing the actual forcing),
+most likely from a units/reference-pressure mismatch in how `p_half` was
+reconstructed outside the model's own `explicit_terms` pipeline; (2)
+checking convective heating on the *zonally-averaged* temperature profile
+gave exactly zero everywhere, because convective adjustment is a pointwise
+(per-column) process, and averaging over longitude before checking for
+instability can wash out real, longitude-localized convection --
+methodologically the wrong order of operations, not evidence convection
+is truly absent. **Neither of these poster comparisons is trustworthy as
+computed here** — flagged as incomplete rather than published, real
+follow-up work for later (the fix is straightforward in principle: run
+these diagnostics through the actual `GiantPlanetGreyRadiation`/
+`DryConvectiveAdjustment` instances on a per-column basis, the way the
+model itself does it, rather than a hand-rolled zonal-mean shortcut).
+""")
+
+# ---------------------------------------------------------------------------
+md(r"""
+## 6. Open questions / next steps
 
 - **dinosaur's grey-radiation baseline is usable but not fully
   equilibrated.** 3000 days shows smooth, physically sensible structure
@@ -333,12 +460,38 @@ md(r"""
 - **No dinosaur-vs-Isca structural comparison for Phase 2** (unlike
   Phase 1's sections 13/14/16) — Isca-side data doesn't exist yet.
   Revisit if the Isca crash gets resolved later.
-- **Next**: Phase 3 (`WEEK_PLAN_2026-08-28.md`) — generalize
-  `GiantPlanetGreyRadiation.flux_heat_gp` from scalar to latitude-
-  dependent, define constant-vs-polar-enhanced profiles per the poster,
-  and run the actual science comparison in `dinosaur` alone (as the plan
-  always intended — Isca was never going to be used for Phase 3's
-  parameter sweep regardless of Phase 2's Isca-side outcome).
+- **Phase 3's headline poster comparisons (jet reversal, suppressed
+  baroclinic instability) genuinely can't be assessed yet — not a
+  negative result, an inconclusive one.** Both the constant and
+  polar-enhanced cases are still eddy-free at day 3000 (section 5),
+  so there's no baroclinic instability present in either case to compare
+  suppression against. What *is* measurable at this stage: the
+  polar-enhanced case shows a real, uniform ~15-30% weakening of the
+  zonal-mean circulation at essentially every latitude (not a
+  latitude-selective or sign-changing effect) and ~25% lower total KE by
+  day 3000 — consistent in *direction* with the poster's "suppressed
+  dynamics" finding, but a much subtler, earlier-stage signal than the
+  poster's own (presumably much longer, fully-equilibrated) result.
+- **TOA imbalance and polar convective heat transport — not reliably
+  computed, needs a proper follow-up rather than a hand-rolled zonal-mean
+  shortcut.** Two concrete implementation bugs found and documented
+  (section 5): an implausible OLR value (likely a `p_half`/units mismatch
+  outside the model's own pipeline) and a convective-heating check that
+  incorrectly averaged over longitude *before* checking for instability,
+  zeroing out real per-column convection. The fix is straightforward in
+  principle (run the actual `GiantPlanetGreyRadiation`/
+  `DryConvectiveAdjustment` instances per-column, matching how the model
+  itself computes these, rather than reconstructing formulas by hand) but
+  wasn't completed given the week's time budget.
+- **Next steps, in priority order**: (1) let both Phase 3 runs continue
+  further if time allows, to reach the more clearly eddying, structured
+  regime the poster's own results describe — this is the single biggest
+  lever on getting a real answer to the science question; (2) properly
+  implement the TOA-imbalance and convective-heat-transport diagnostics
+  via the model's own per-column machinery; (3) revisit the Isca
+  `matrix_invert.f90` crash with fresh eyes if a future session has time
+  to spare on it, since Phase 2's Isca-side validation is still
+  incomplete.
 """)
 
 nb['cells'] = cells
