@@ -41,7 +41,12 @@ P0 = 25e5 * units.pascal  # 25 bar, Stephen's standing instruction
 DT = 10 * units.minute
 SAVE_EVERY = 10 * units.day
 CHECKPOINT_EVERY = 50 * units.day
-TOTAL_TIME = 1000 * units.day
+TOTAL_TIME = 3000 * units.day
+# Extended from the original 1000-day target (2026-09-02): KE was still
+# rising steadily at day 1000 (0.006 -> 0.26, no plateau) -- not yet at
+# statistical equilibrium. Cheap to extend (~34 min/1000 days on GPU) and
+# `run_integration_chunked` resumes from the existing checkpoint rather
+# than restarting, so this is a safe, low-cost extension.
 
 # Lian & Showman's own smaller-planet parameters -- see
 # run_grey_radiation_t85_smoketest.py's comments for why a matching custom
