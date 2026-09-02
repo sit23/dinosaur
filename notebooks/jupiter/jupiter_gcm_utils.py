@@ -246,11 +246,15 @@ def build_model_equations(
     )
     return [primitive, forcing]
   elif model_name == 'grey_radiation':
+    # `forcing_kwargs` here overrides GiantPlanetGreyRadiation's constructor
+    # args (in addition to p0) -- e.g. a latitude-dependent `flux_heat_gp`
+    # callable for Phase 3's polar-enhanced-flux experiments.
     radiation = dinosaur.grey_radiation.GiantPlanetGreyRadiation(
         coords=coords,
         physics_specs=physics_specs,
         reference_temperature=ref_temps,
         p0=p0,
+        **forcing_kwargs,
     )
     convection = dinosaur.dry_convection.DryConvectiveAdjustment(
         coords=coords,
