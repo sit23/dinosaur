@@ -1914,7 +1914,6 @@ for row_idx, (ds, name) in enumerate([(fixed, 'dinosaur T85'), (t213_fixed, 'din
         vmax = max(np.abs(np.nanmin(u)), np.abs(np.nanmax(u)), 1.0)
         pcm = ax.pcolormesh(lat_, p_bar, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
         ax.set_yscale('log')
-        ax.invert_yaxis()
         ax.axhline(10, color='k', linestyle='--', lw=1)  # paper's pT for the main Jupiter runs
         if row_idx == 0:
             ax.set_title(f'{labels[col_idx]}\n(actual day {actual_day})')
@@ -1924,6 +1923,10 @@ for row_idx, (ds, name) in enumerate([(fixed, 'dinosaur T85'), (t213_fixed, 'din
             ax.set_xlabel('latitude [deg]')
         fig.colorbar(pcm, ax=ax, shrink=0.85, label='u [m/s]')
 
+# sharey=True links all axes' y-limits -- invert once, not once per axis
+# (calling invert_yaxis() in the loop above toggled it back and forth,
+# netting to *not* inverted since 8 axes is an even number of toggles).
+axes[0, 0].invert_yaxis()
 plt.tight_layout()
 plt.show()
 """)
@@ -2005,12 +2008,12 @@ for col_idx, td in enumerate(target_days):
     vmax = max(np.abs(np.nanmin(u)), np.abs(np.nanmax(u)), 1.0)
     pcm = ax.pcolormesh(lat_modeB, p_bar_modeB, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
     ax.set_yscale('log')
-    ax.invert_yaxis()
     ax.axhline(10, color='k', linestyle='--', lw=1)
     ax.set_title(f'day {actual_day}')
     ax.set_xlabel('latitude [deg]')
     fig.colorbar(pcm, ax=ax, shrink=0.85, label='u [m/s]')
 axes[0].set_ylabel('pressure [bar]')
+axes[0].invert_yaxis()  # sharey=True: invert once, not once per axis
 fig.suptitle('dinosaur, T85, mode B: zonal-mean u evolution', y=1.03)
 plt.tight_layout()
 plt.show()
@@ -2244,12 +2247,12 @@ for col_idx, td in enumerate(target_days):
     vmax = max(np.abs(np.nanmin(u)), np.abs(np.nanmax(u)), 1.0)
     pcm = ax.pcolormesh(lat_t170a, p_bar_t170a, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
     ax.set_yscale('log')
-    ax.invert_yaxis()
     ax.axhline(10, color='k', linestyle='--', lw=1)
     ax.set_title(f'day {actual_day}')
     ax.set_xlabel('latitude [deg]')
     fig.colorbar(pcm, ax=ax, shrink=0.85, label='u [m/s]')
 axes[0].set_ylabel('pressure [bar]')
+axes[0].invert_yaxis()  # sharey=True: invert once, not once per axis
 fig.suptitle('dinosaur, T170, mode A: zonal-mean u evolution (cf. paper Fig. 3)', y=1.03)
 plt.tight_layout()
 plt.show()
@@ -2341,12 +2344,12 @@ for col_idx, td in enumerate(target_days):
     vmax = max(np.abs(np.nanmin(u)), np.abs(np.nanmax(u)), 1.0)
     pcm = ax.pcolormesh(lat_t170b, p_bar_t170b, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
     ax.set_yscale('log')
-    ax.invert_yaxis()
     ax.axhline(10, color='k', linestyle='--', lw=1)
     ax.set_title(f'day {actual_day}')
     ax.set_xlabel('latitude [deg]')
     fig.colorbar(pcm, ax=ax, shrink=0.85, label='u [m/s]')
 axes[0].set_ylabel('pressure [bar]')
+axes[0].invert_yaxis()  # sharey=True: invert once, not once per axis
 fig.suptitle('dinosaur, T170, mode B: zonal-mean u evolution (cf. paper Fig. 4)', y=1.03)
 plt.tight_layout()
 plt.show()
@@ -2468,10 +2471,10 @@ pcm1 = axes[1].pcolormesh(isca_lat, isca_p_bar, i_u_300, cmap='RdBu_r', vmin=-vm
 axes[1].set_title(f'Isca, day {int(isca_t170_modeA.time.values[i_idx_300])}')
 for ax in axes:
     ax.set_yscale('log')
-    ax.invert_yaxis()
     ax.axhline(10, color='k', linestyle='--', lw=1)
     ax.set_xlabel('latitude [deg]')
 axes[0].set_ylabel('pressure [bar]')
+axes[0].invert_yaxis()  # sharey=True: invert once, not once per axis
 fig.colorbar(pcm1, ax=axes, shrink=0.85, label='u [m/s]')
 fig.suptitle('T170, mode A, day ~300: dinosaur vs. Isca zonal-mean u', y=1.03)
 plt.show()
@@ -2599,10 +2602,10 @@ pcm1 = axes[1].pcolormesh(isca_lat_b, isca_p_bar_b, i_u_300b, cmap='RdBu_r', vmi
 axes[1].set_title(f'Isca, day {int(isca_t170_modeB.time.values[i_idx_300b])}')
 for ax in axes:
     ax.set_yscale('log')
-    ax.invert_yaxis()
     ax.axhline(10, color='k', linestyle='--', lw=1)
     ax.set_xlabel('latitude [deg]')
 axes[0].set_ylabel('pressure [bar]')
+axes[0].invert_yaxis()  # sharey=True: invert once, not once per axis
 fig.colorbar(pcm1, ax=axes, shrink=0.85, label='u [m/s]')
 fig.suptitle('T170, mode B, day ~300: dinosaur vs. Isca zonal-mean u', y=1.03)
 plt.show()
@@ -2706,12 +2709,12 @@ for col_idx, td in enumerate(target_days):
     vmax = max(np.abs(np.nanmin(u)), np.abs(np.nanmax(u)), 1.0)
     pcm = ax.pcolormesh(lat_t170c, p_bar_t170c, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
     ax.set_yscale('log')
-    ax.invert_yaxis()
     ax.axhline(10, color='k', linestyle='--', lw=1)
     ax.set_title(f'day {actual_day}')
     ax.set_xlabel('latitude [deg]')
     fig.colorbar(pcm, ax=ax, shrink=0.85, label='u [m/s]')
 axes[0].set_ylabel('pressure [bar]')
+axes[0].invert_yaxis()  # sharey=True: invert once, not once per axis
 fig.suptitle('dinosaur, T170, mode C: zonal-mean u evolution', y=1.03)
 plt.tight_layout()
 plt.show()
@@ -2814,10 +2817,10 @@ pcm1 = axes[1].pcolormesh(isca_lat_c, isca_p_bar_c, i_u_300c, cmap='RdBu_r', vmi
 axes[1].set_title(f'Isca, day {int(isca_t170_modeC.time.values[i_idx_300c])}')
 for ax in axes:
     ax.set_yscale('log')
-    ax.invert_yaxis()
     ax.axhline(10, color='k', linestyle='--', lw=1)
     ax.set_xlabel('latitude [deg]')
 axes[0].set_ylabel('pressure [bar]')
+axes[0].invert_yaxis()  # sharey=True: invert once, not once per axis
 fig.colorbar(pcm1, ax=axes, shrink=0.85, label='u [m/s]')
 fig.suptitle('T170, mode C, day ~300: dinosaur vs. Isca zonal-mean u -- note the mismatch', y=1.03)
 plt.show()
