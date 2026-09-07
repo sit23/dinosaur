@@ -32,7 +32,10 @@ units = dinosaur.scales.units
 MAX_WAVENUMBER = 170
 GAUSSIAN_NODES = 128
 LAYERS = 60
-SCALE_HEIGHTS = 11
+SCALE_HEIGHTS = 6  # lowered from 11 (2026-09-07): brings the model top down to ~0.03 bar,
+# matching Isca's actual top level (~0.034 bar) instead of dinosaur's previous ~2e-4 bar --
+# no need to resolve up to 1e-4 bar. Also tightens resolution near 1 bar as a side effect
+# (13 levels within a factor of 2 of 1 bar now, vs Isca's 9 -- previously dinosaur had only 7).
 P0 = 25e5 * units.pascal
 DT = 2.5 * units.minute
 SAVE_EVERY = 50 * units.day
