@@ -1,38 +1,29 @@
-"""Phase 3 of WEEK_PLAN_2026-08-28.md: the actual science question. Same
-grid/reduced-radius-constants/duration as
-`run_grey_radiation_t85_1000day.py` (Phase 2's constant-flux baseline,
-which this run directly compares against -- run for the same 3000-day
-duration, not re-run here), but with a latitude-dependent, polar-enhanced
-`flux_heat_gp` instead of the uniform 5.7 W/m^2 default.
+"""Phase 3 / matched-config comparison: latitude-dependent, polar-enhanced
+`flux_heat_gp`, at the exact grid and parametrization Stephen's actual
+poster-quality Isca 3D runs used
+(`small_giant_planet_t85_low_diss_consv_energy_del_flux_-8.0`, traced to
+commit e95e2132 on Isca branch moist_giant_23 via
+/home/links/sit204/project_specific_codes/jupiter_heat_flux -- see this
+session's notes). Directly comparable against `run_grey_radiation_t85_
+1000day.py` (`del_flux_0.0`, the constant-flux counterpart at the same grid).
 
-Profile shape and normalization grounded directly in Pirraglia (1984)'s
-inferred internal-flux curve (`papers/thomson_poster_final.pdf`'s Figure
-1, re-read for this phase rather than worked from memory): the "INTERNAL"
-curve there shows ~3.5-4 W/m^2 near the equator rising to a
-dashed-extrapolated ~10-12 W/m^2 near the poles, and its "UNIFORM
-INTERNAL" reference line (~5.4 W/m^2) closely matches the field's
-standard constant-flux value (5.7 W/m^2, used in section 2's baseline).
-The poster's own text independently states the shallow-water "strong
-polar forcing" case uses "polar forcing approximately 3 times the
-equatorial strength, mirroring the limiting case shown in figure 1" --
-giving a concrete pole/equator ratio to match.
+Profile changed (2026-09-07) from an earlier ad-hoc Pirraglia-motivated
+shape (`flux0*(1+2*sin(lat)**2)`) to `grey_radiation.legendre_p2_internal_
+flux(flux0, delta)`, which matches Isca's own `delta_int_flux` parametrization
+in `two_stream_gray_rad_nml` exactly:
 
-Profile: `flux(lat) = flux0 * (1 + 2*sin(lat)**2)`, so flux(0)=flux0 and
-flux(+-90deg)=3*flux0 (matching the ~3x ratio above). `flux0` is chosen
-so the area-weighted (cos(lat)-weighted) global-mean flux equals 5.7 W/m^2
-exactly, matching Phase 2's baseline -- this isolates the effect of the
-flux's *spatial distribution* from its *total* (a total-energy-preserving
-comparison, not one where the polar case simply has more energy input
-overall). Solving analytically: mean of `(1+2*sin^2(lat))` under
-cos(lat)-weighting over the sphere is exactly 5/3, so `flux0 = 5.7*3/5 =
-3.42 W/m^2` (verified numerically before use, not just by hand).
+  flux(lat) = flux0 + (delta/3) * (1 - 3*sin(lat)**2)
 
-Per the poster's own framing, this is offered explicitly "as a limiting
-case" (Pirraglia's own analysis conflates atmospheric heat redistribution
-with a genuinely spatially-varying interior flux) -- the poster itself
-recommends investigating profiles "as peaked as this one or less", so
-this specific profile is the most-peaked case worth trying first, not
-necessarily the most physically likely one.
+`flux0=5.7 W/m^2` matches the constant-flux baseline's global mean exactly
+(the `sin(lat)**2` term is cos(lat)-weighted mean-zero, same
+total-energy-preserving property the old profile aimed for by construction
+here, not by a separate renormalization step). `delta=-8.0 W/m^2` matches
+Isca's actual `del_flux_-8.0` run precisely -- note Isca's sign convention:
+`flux(equator) - flux(pole) = delta`, so *negative* delta is polar-enhanced.
+At delta=-8.0: flux(equator)=5.7-8/3=~3.03 W/m^2, flux(pole)=5.7+16/3=~11.03
+W/m^2, a ~3.6x pole/equator ratio -- close to, not identical to, the old
+profile's exact-3x ratio, since this is now grounded in Stephen's actual
+sweep parameter rather than a fresh derivation from Pirraglia's figure.
 """
 
 import sys
@@ -42,7 +33,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import dinosaur
 import jax
-import numpy as np
 import jupiter_gcm_utils as jgu
 
 units = dinosaur.scales.units
@@ -81,22 +71,23 @@ REDUCED_SCALE = dinosaur.scales.Scale(
     REDUCED_RADIUS, 1 / (2 * REDUCED_OMEGA), 1 * units.kilogram, 1 * units.degK
 )
 
-FLUX0 = 5.7 * 3 / 5 * units.W / units.m**2  # 3.42 W/m^2, see module docstring
+FLUX0 = 5.7 * units.W / units.m**2
+DELTA = -8.0 * units.W / units.m**2  # matches Isca's del_flux_-8.0 exactly
 
-
-def polar_enhanced_flux(lat):
-  return FLUX0 * (1 + 2 * np.sin(lat) ** 2)
-
+polar_enhanced_flux = dinosaur.grey_radiation.legendre_p2_internal_flux(
+    FLUX0, DELTA
+)
 
 OUTPUT_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     'runs',
-    'grey_radiation_polar_t85_3bar_3000day',
+    'grey_radiation_del_flux_-8.0_t85_3bar',
 )
-EXP_NAME = 'grey_radiation_polar_t85_3bar_3000day'
-# Renamed from grey_radiation_polar_t85_3000day (2026-09-07): the grid change (3 bar/40
-# levels, see above) makes the old 25 bar/60 level checkpoints shape-incompatible --
-# a fresh output dir avoids `resume=True` trying to load them.
+EXP_NAME = 'grey_radiation_del_flux_-8.0_t85_3bar'
+# Renamed from grey_radiation_polar_t85_3bar_3000day (2026-09-07): the flux
+# profile itself changed (see module docstring) in addition to the earlier
+# 3 bar/40 level grid change, so this starts fresh either way -- named after
+# Isca's own del_flux_-8.0 convention for direct comparability.
 
 
 def main():
