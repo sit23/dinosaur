@@ -137,6 +137,102 @@ class FluxEnergyConservationTest(parameterized.TestCase):
     np.testing.assert_allclose(tendency[:-1], 0)
     self.assertTrue(np.all(tendency[-1] > 0))
 
+  def test_internal_flux_propagates_through_upward_sweep(self):
+    # `longwave_fluxes` is affine in its `internal_flux` argument (added
+    # directly to `b_surf`, the recurrence's starting value): a shift `d` in
+    # `internal_flux` should shift `lw_up[k]` by exactly `d *
+    # prod(dtrans[k:])`, and leave `lw_down` untouched entirely (internal
+    # flux only enters the upward sweep).
+    rng = np.random.RandomState(0)
+    n, shape = 8, (3,)
+    tau_lw = np.sort(rng.uniform(0, 80, size=(n + 1,) + shape), axis=0)
+    dtrans = grey_radiation.longwave_dtrans(tau_lw)
+    blackbody = rng.uniform(1, 500, size=(n,) + shape)
+    sw_down_surf = rng.uniform(0, 50, size=shape)
+    d = 10.0
+
+    lw_down_zero, lw_up_zero = grey_radiation.longwave_fluxes(
+        blackbody, dtrans, sw_down_surf, surface_albedo=0.0, internal_flux=0.0
+    )
+    lw_down_with, lw_up_with = grey_radiation.longwave_fluxes(
+        blackbody, dtrans, sw_down_surf, surface_albedo=0.0, internal_flux=d
+    )
+
+    np.testing.assert_allclose(lw_down_with, lw_down_zero)
+    cumulative_dtrans = np.concatenate(
+        [np.cumprod(dtrans[::-1], axis=0)[::-1], np.ones((1,) + shape)], axis=0
+    )
+    expected_shift = d * cumulative_dtrans
+    # float32 `_affine_scan` vs. float64 `np.cumprod` reference, compounded
+    # over 8 near-unit-magnitude Pade coefficients -- looser than the
+    # well-conditioned `a` used in `AffineScanTest.test_matches_python_loop`.
+    np.testing.assert_allclose(
+        lw_up_with - lw_up_zero, expected_shift, rtol=2e-2, atol=1e-4
+    )
+    # The bottom boundary itself should shift by exactly `d`.
+    np.testing.assert_allclose(lw_up_with[-1] - lw_up_zero[-1], d)
+
+
+class LongwaveDtransTest(parameterized.TestCase):
+
+  def test_pade_matches_isca_formula(self):
+    tau_lw = np.array([0.0, 0.1, 1.0, 10.0, 80.0, 500.0])
+    dtau = tau_lw[1:] - tau_lw[:-1]
+    expected = (2 - dtau) / (2 + dtau)
+    actual = grey_radiation.longwave_dtrans(tau_lw, method='pade')
+    np.testing.assert_allclose(actual, expected)
+
+  def test_pade_close_to_exponential_for_small_dtau(self):
+    tau_lw = np.array([0.0, 0.01, 0.05, 0.12])
+    pade = grey_radiation.longwave_dtrans(tau_lw, method='pade')
+    exponential = grey_radiation.longwave_dtrans(tau_lw, method='exponential')
+    # Pade(1,1) matches exp(-x) to O(x**3); loose enough not to be flaky.
+    np.testing.assert_allclose(pade, exponential, atol=1e-3)
+
+  def test_pade_stays_finite_where_exponential_underflows(self):
+    # Isca commit 73ddee30's motivation: dtau up to ~500 near a giant
+    # planet's lower boundary makes exp(-dtau) underflow in float32, while
+    # the Pade form stays finite and bounded (it approaches -1, not 0, as
+    # dtau -> infinity -- a feature of the diffusion-limit derivation, not a
+    # bug).
+    tau_lw = np.array([0.0, 500.0])
+    pade = grey_radiation.longwave_dtrans(tau_lw, method='pade')
+    exponential = grey_radiation.longwave_dtrans(tau_lw, method='exponential')
+    self.assertTrue(np.all(np.isfinite(pade)))
+    np.testing.assert_allclose(pade, -1.0, atol=1e-2)
+    np.testing.assert_allclose(exponential, 0.0, atol=1e-30)
+
+  def test_unknown_method_raises(self):
+    with self.assertRaises(ValueError):
+      grey_radiation.longwave_dtrans(np.array([0.0, 1.0]), method='bogus')
+
+
+class LegendreP2InternalFluxTest(parameterized.TestCase):
+
+  def test_matches_isca_delta_int_flux_formula(self):
+    flux0, delta = 5.7, -4.0
+    profile = grey_radiation.legendre_p2_internal_flux(flux0, delta)
+    lat = np.array([0.0, np.pi / 4, np.pi / 2])
+    expected = flux0 + (delta / 3) * (1 - 3 * np.sin(lat) ** 2)
+    np.testing.assert_allclose(profile(lat), expected)
+
+  def test_global_mean_preserved_regardless_of_delta(self):
+    # cos(lat)-weighted mean of (1 - 3*sin(lat)**2) over the sphere is 0.
+    lat = np.linspace(-np.pi / 2, np.pi / 2, 100001)
+    weights = np.cos(lat)
+    for delta in (-8.0, -4.0, 4.0, 8.0):
+      profile = grey_radiation.legendre_p2_internal_flux(5.7, delta)
+      mean_flux = np.sum(profile(lat) * weights) / np.sum(weights)
+      np.testing.assert_allclose(mean_flux, 5.7, atol=1e-3)
+
+  def test_negative_delta_is_polar_enhanced(self):
+    # Isca's sign convention: flux(equator) - flux(pole) = delta, so a
+    # *negative* delta enhances the poles -- matching this project's Phase 3
+    # `polar_enhanced_flux`.
+    profile = grey_radiation.legendre_p2_internal_flux(5.7, -4.0)
+    equator, pole = profile(0.0), profile(np.pi / 2)
+    self.assertGreater(pole, equator)
+
 
 class GiantPlanetGreyRadiationTest(parameterized.TestCase):
 

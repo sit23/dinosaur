@@ -32,15 +32,30 @@ factors `scattering_albedo` and `ga_asym`, derived from
 `single_scattering_albedo` and `back_scatter`). Longwave flux requires
 solving the two-stream recurrence
 
-  flux(k+1) = flux(k) * dtrans(k) + b(k) * (1 - dtrans(k))
+  flux(k+1) = a(k) * flux(k) + b(k) * (1 - a(k))
 
 separately downward (top of atmosphere to bottom) and upward (bottom to top),
-where `dtrans(k)` is the transmissivity of layer `k` and `b(k)` is its
-blackbody emission. The "surface" at the bottom of the domain has zero heat
-capacity: it instantly re-emits all longwave and shortwave flux it absorbs,
-plus a small constant internal heat flux (`flux_heat_gp`, representing a giant
-planet's interior heat) is deposited directly as a temperature tendency in
-the bottom-most layer.
+where `b(k)` is layer `k`'s blackbody emission and `a(k)` is one of two
+interchangeable recurrence coefficients (`integration_method`, see
+`longwave_dtrans`): `'exponential'` uses the exact layer transmissivity
+`exp(-dtau(k))`; `'pade'` (the default) uses the rational Pade(1,1)
+approximant `(2-dtau(k))/(2+dtau(k))` instead, which -- per Isca commit
+73ddee30 -- avoids the numerical inaccuracy of the exact form at the very
+large optical depths (`dtau` up to ~500) reached near a giant planet's lower
+boundary, and gives noticeably better temperatures there.
+
+The "surface" at the bottom of the domain has zero heat capacity: it
+instantly re-emits all longwave and shortwave flux it absorbs. A giant
+planet's interior heat is added on top of that via `flux_heat_gp`, in one of
+two ways (`internal_flux_method`): `'upward_lw_bc'` (the default, matching
+Isca's `two_stream_gray_rad`'s `int_flux_gp_lw` -- see commit 02b8490e on
+branch `moist_giant_23`) adds it directly to the upward longwave flux at the
+bottom boundary, before the upward sweep runs; `'bottom_layer'` (the
+project's original approach, matching Isca's older `surface_flux.F90`
+`gp_surface_flux`/`flux_heat_gp`) instead deposits it as a temperature
+tendency in the bottom-most layer only. Isca's own finding (see the
+`moist_giant_23` worklog) is that `'upward_lw_bc'` gives a much better TOA
+energy balance than `'bottom_layer'`.
 """
 
 from typing import Callable
@@ -116,9 +131,30 @@ def longwave_tau(
   return lw_tau_0 * (p_half / p0) ** lw_tau_exponent
 
 
-def longwave_dtrans(tau_lw: jnp.ndarray) -> jnp.ndarray:
-  """Transmissivity of each layer, from its bounding half-level optical depths."""
-  return jnp.exp(-(tau_lw[1:] - tau_lw[:-1]))
+def longwave_dtrans(
+    tau_lw: jnp.ndarray, method: str = 'pade'
+) -> jnp.ndarray:
+  """Two-stream recurrence coefficient `a(k)` for each layer.
+
+  Args:
+    tau_lw: longwave optical depth at each half-level, shape `[n + 1, ...]`.
+    method: `'exponential'` returns the exact layer transmissivity
+      `exp(-dtau)` (Isca's `do_normal_integration_method=True`); `'pade'`
+      (the default) returns the Pade(1,1) approximant `(2-dtau)/(2+dtau)`
+      instead (Isca's `do_normal_integration_method=False`), which is much
+      better behaved at the very large optical depths reached near a giant
+      planet's lower boundary -- see the module docstring.
+
+  Returns:
+    Array of shape `[n, ...]`.
+  """
+  dtau = tau_lw[1:] - tau_lw[:-1]
+  if method == 'exponential':
+    return jnp.exp(-dtau)
+  elif method == 'pade':
+    return (2 - dtau) / (2 + dtau)
+  else:
+    raise ValueError(f'unknown integration method: {method!r}')
 
 
 def longwave_fluxes(
@@ -126,15 +162,22 @@ def longwave_fluxes(
     dtrans: jnp.ndarray,
     sw_down_surf: jnp.ndarray,
     surface_albedo: float,
+    internal_flux: jnp.ndarray | float = 0.0,
 ) -> tuple[jnp.ndarray, jnp.ndarray]:
   """Solves the up/down two-stream longwave flux recurrences.
 
   Args:
     blackbody: `stefan_boltzmann * T**4` at layer centers, shape `[n, ...]`.
-    dtrans: layer transmissivities from `longwave_dtrans`, shape `[n, ...]`.
+    dtrans: layer recurrence coefficients from `longwave_dtrans`, shape
+      `[n, ...]`.
     sw_down_surf: downward shortwave flux at the bottom boundary.
     surface_albedo: albedo of the zero-heat-capacity bottom boundary (0 for a
       giant planet with no real surface).
+    internal_flux: giant-planet interior heat flux added directly to the
+      upward longwave flux at the bottom boundary (Isca's `int_flux_gp_lw` +
+      `delta_int_flux` term, `internal_flux_method='upward_lw_bc'`). Leave at
+      the default 0.0 when using `internal_flux_method='bottom_layer'`
+      instead (see `internal_heat_tendency`), to avoid double-counting it.
 
   Returns:
     `(lw_down, lw_up)`, each of shape `[n + 1, ...]` (one value per
@@ -146,8 +189,8 @@ def longwave_fluxes(
   lw_down = jnp.concatenate([jnp.zeros_like(down_rest[:1]), down_rest], axis=0)
 
   # The bottom boundary has zero heat capacity: it instantly re-emits all
-  # longwave and shortwave flux it absorbs.
-  b_surf = lw_down[-1] + sw_down_surf * (1 - surface_albedo)
+  # longwave and shortwave flux it absorbs, plus any internal heat flux.
+  b_surf = lw_down[-1] + sw_down_surf * (1 - surface_albedo) + internal_flux
 
   up_rest = _affine_scan(dtrans, emission, b_surf, reverse=True)
   lw_up = jnp.concatenate([up_rest, b_surf[jnp.newaxis]], axis=0)
@@ -183,6 +226,28 @@ def internal_heat_tendency(
   return zeros.at[-1].set(bottom_tendency)
 
 
+def legendre_p2_internal_flux(
+    flux0: Quantity, delta: Quantity
+) -> Callable[[typing.Array], Quantity]:
+  """Latitude profile matching Isca's `delta_int_flux` parametrization.
+
+  Both of Isca's internal-flux mechanisms (`int_flux_gp_lw`/`delta_int_flux`
+  in `two_stream_gray_rad_nml`, and the older `flux_heat_gp`/`delta_int_flux`
+  in `surface_flux_nml`) use this exact profile:
+
+    flux(lat) = flux0 + (delta / 3) * (1 - 3 * sin(lat)**2)
+
+  The `sin(lat)**2` term area-averages to zero under cos(lat) weighting, so
+  `flux0` is always the global-mean flux regardless of `delta`; `delta` sets
+  the equator-minus-pole contrast (`flux(equator) - flux(pole) = delta`, so a
+  *negative* `delta` is polar-enhanced, matching this project's Phase 3
+  `polar_enhanced_flux`, and a positive `delta` is equator-enhanced).
+  """
+  def profile(lat: typing.Array) -> Quantity:
+    return flux0 + (delta / 3) * (1 - 3 * np.sin(lat) ** 2)
+  return profile
+
+
 class GiantPlanetGreyRadiation(time_integration.ExplicitODE):
   """Two-stream grey-gas radiative heating for a giant planet.
 
@@ -208,6 +273,8 @@ class GiantPlanetGreyRadiation(time_integration.ExplicitODE):
       flux_heat_gp: (
           Quantity | Callable[[typing.Array], Quantity]
       ) = 5.7 * scales.units.W / scales.units.m**2,  # pyrefly: ignore[unsupported-operation]
+      internal_flux_method: str = 'upward_lw_bc',
+      integration_method: str = 'pade',
   ):
     """Initialize GiantPlanetGreyRadiation.
 
@@ -242,8 +309,20 @@ class GiantPlanetGreyRadiation(time_integration.ExplicitODE):
         horizontal dimensions) and returning a `Quantity` array of the same
         shape, for a latitudinally-varying profile (e.g. a Pirraglia-style
         polar-enhanced flux, following the poster's motivation for Phase 3
-        of `WEEK_PLAN_2026-08-28.md`).
+        of `WEEK_PLAN_2026-08-28.md`; or `legendre_p2_internal_flux` to match
+        Isca's own `delta_int_flux` sweeps exactly).
+      internal_flux_method: how `flux_heat_gp` is injected -- `'upward_lw_bc'`
+        (the default) adds it to the upward longwave flux at the bottom
+        boundary; `'bottom_layer'` deposits it as a temperature tendency in
+        the bottom-most layer instead. See the module docstring; Isca's own
+        finding is that `'upward_lw_bc'` gives a much better TOA balance.
+      integration_method: `'pade'` (the default) or `'exponential'`, passed
+        to `longwave_dtrans` -- see its docstring and the module docstring.
     """
+    if internal_flux_method not in ('upward_lw_bc', 'bottom_layer'):
+      raise ValueError(
+          f'unknown internal_flux_method: {internal_flux_method!r}'
+      )
     self.coords = coords
     self.physics_specs = physics_specs
     self.reference_temperature = reference_temperature
@@ -253,6 +332,8 @@ class GiantPlanetGreyRadiation(time_integration.ExplicitODE):
     self.lw_tau_0 = lw_tau_0
     self.lw_tau_exponent = lw_tau_exponent
     self.surface_albedo = surface_albedo
+    self.internal_flux_method = internal_flux_method
+    self.integration_method = integration_method
     self.stefan_boltzmann = physics_specs.nondimensionalize(
         scales.STEFAN_BOLTZMANN
     )
@@ -311,10 +392,15 @@ class GiantPlanetGreyRadiation(time_integration.ExplicitODE):
         self.ga_asym,
     )
     tau_lw = longwave_tau(p_half, self.lw_tau_0, self.lw_tau_exponent, self.p0)
-    dtrans = longwave_dtrans(tau_lw)
+    dtrans = longwave_dtrans(tau_lw, method=self.integration_method)
     blackbody = self.stefan_boltzmann * temperature**4
+    upward_lw_bc = self.internal_flux_method == 'upward_lw_bc'
     lw_down, lw_up = longwave_fluxes(
-        blackbody, dtrans, sw_down[-1], self.surface_albedo
+        blackbody,
+        dtrans,
+        sw_down[-1],
+        self.surface_albedo,
+        internal_flux=self.flux_heat_gp if upward_lw_bc else 0.0,
     )
     sw_up = self.surface_albedo * sw_down[-1]
 
@@ -322,9 +408,10 @@ class GiantPlanetGreyRadiation(time_integration.ExplicitODE):
     nodal_temperature_tendency = radiative_heating_rate(
         rad_flux, p_half, self.physics_specs.g, self.physics_specs.Cp
     )
-    nodal_temperature_tendency += internal_heat_tendency(
-        p_half, self.flux_heat_gp, self.physics_specs.g, self.physics_specs.Cp
-    )
+    if not upward_lw_bc:
+      nodal_temperature_tendency += internal_heat_tendency(
+          p_half, self.flux_heat_gp, self.physics_specs.g, self.physics_specs.Cp
+      )
 
     temperature_tendency = self.coords.horizontal.to_modal(
         nodal_temperature_tendency
