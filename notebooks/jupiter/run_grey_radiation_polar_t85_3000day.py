@@ -49,20 +49,30 @@ units = dinosaur.scales.units
 
 MAX_WAVENUMBER = 85
 GAUSSIAN_NODES = 64
-LAYERS = 60
-SCALE_HEIGHTS = 6  # lowered from 11 (2026-09-07): brings the model top down to ~0.03 bar,
-# matching Isca's actual top level (~0.034 bar) instead of dinosaur's previous ~2e-4 bar --
-# no need to resolve up to 1e-4 bar. Also tightens resolution near 1 bar as a side effect
-# (13 levels within a factor of 2 of 1 bar now, vs Isca's 9 -- previously dinosaur had only 7).
-P0 = 25e5 * units.pascal  # 25 bar, Stephen's standing instruction
+LAYERS = 40  # matches Isca's actual poster-run grid (2026-09-07 update -- see below).
+SCALE_HEIGHTS = 4.5  # matches Isca's `scale_heights` in the same runs.
+P0 = 3e5 * units.pascal  # 3 bar, matching Isca's `reference_sea_level_press` in the
+# actual poster-quality 3D runs (small_giant_planet_t85_low_diss_consv_energy_del_flux_*,
+# found in /home/links/sit204/project_specific_codes/jupiter_heat_flux and traced to
+# commit e95e2132 on Isca branch moist_giant_23 via each run's git_hash_used.txt).
+# Grey-radiation runs specifically use this shallower/coarser grid -- unlike the
+# Lian-Showman relaxation runs, grey radiation has a depth-varying effective radiative
+# timescale, so a deep (e.g. 25 bar) domain makes spinup take much longer; Stephen's own
+# poster runs used 3 bar/40 levels for exactly this reason, so grey-radiation driver
+# scripts match that here while the Lian-Showman scripts intentionally keep their own
+# (25 bar/60 level) configuration.
 DT = 10 * units.minute
 SAVE_EVERY = 10 * units.day
 CHECKPOINT_EVERY = 50 * units.day
 TOTAL_TIME = 6000 * units.day  # matches the constant-flux baseline's extended duration
-# Extended from 3000 days (2026-09-02): matching run_grey_radiation_t85_1000day.py's
-# extension to 6000 days for the same reason (neither case had developed real eddy
-# activity by day 3000; see grey_radiation_results_log.ipynb section 5). Resumes
-# from the existing 3000-day checkpoint.
+# History on the OLD (25 bar/60 level) grid, kept for context: extended from 3000 days
+# (2026-09-02), matching run_grey_radiation_t85_1000day.py's extension for the same
+# reason (neither case had developed real eddy activity by day 3000; see
+# grey_radiation_results_log.ipynb section 5). Isca's own poster runs at this grid (3
+# bar/40 levels) needed ~27,000 days before a real equatorial jet formed -- 6000 days
+# is likely still not enough on the new grid either; this now starts fresh (renamed
+# output dir below, no checkpoint to resume from) rather than resuming the old grid's
+# run, so TOTAL_TIME may need extending again once this is actually relaunched.
 
 REDUCED_RADIUS = 25559e3 * units.m
 REDUCED_OMEGA = 1.0124e-4 / units.s
@@ -81,9 +91,12 @@ def polar_enhanced_flux(lat):
 OUTPUT_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     'runs',
-    'grey_radiation_polar_t85_3000day',
+    'grey_radiation_polar_t85_3bar_3000day',
 )
-EXP_NAME = 'grey_radiation_polar_t85_3000day'
+EXP_NAME = 'grey_radiation_polar_t85_3bar_3000day'
+# Renamed from grey_radiation_polar_t85_3000day (2026-09-07): the grid change (3 bar/40
+# levels, see above) makes the old 25 bar/60 level checkpoints shape-incompatible --
+# a fresh output dir avoids `resume=True` trying to load them.
 
 
 def main():
