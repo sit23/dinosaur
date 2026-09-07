@@ -687,6 +687,16 @@ def run_integration_chunked(
       'longitude_nodes': coords.horizontal.longitude_nodes,
       'latitude_nodes': coords.horizontal.latitude_nodes,
       'layers': coords.vertical.layers,
+      # Layer *count* alone doesn't catch a SCALE_HEIGHTS-only change (e.g.
+      # equidistant_log(60, 11) vs equidistant_log(60, 6) both have 60
+      # layers but different sigma boundaries) -- without this, resuming
+      # would silently load a checkpoint computed on the wrong vertical
+      # grid instead of raising below. Converted to a plain list of native
+      # floats since this dict is JSON-serialized by save_checkpoint, which
+      # can't handle a numpy array directly.
+      'vertical_boundaries': [
+          float(b) for b in coords.vertical.boundaries
+      ],
       'filter_type': filter_type,
   }
 
