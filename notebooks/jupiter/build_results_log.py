@@ -3017,6 +3017,103 @@ md(r"""
   follow-up task.
 """)
 
+# ---------------------------------------------------------------------------
+md(r"""
+## 18. Vertical level comparison: dinosaur vs. Isca at T170
+
+Both codebases use 60 levels at T170 (all comparisons above), but from
+different level-generation formulas — `dinosaur`'s
+`SigmaCoordinates.equidistant_log` (log-spaced in sigma) vs. Isca's
+`uneven_sigma` (`scale_heights=6.0, exponent=7.5, surf_res=0.5`). Same
+*count*, deliberately not verified until now whether that also means
+similar *placement* — specifically, whether both resolve the ~1 bar
+region (where most of the reported jet/eddy structure in this notebook
+sits) comparably.
+""")
+
+code(r"""
+import dinosaur
+
+# dinosaur: reconstruct the exact vertical grid used by the T170 runs
+vertical_d = dinosaur.sigma_coordinates.SigmaCoordinates.equidistant_log(60, 11)
+ps_bar = 25.0  # both codebases target 25 bar; actual mean ps is within 0.003% of this
+p_half_d = vertical_d.boundaries * ps_bar
+p_full_d = vertical_d.centers * ps_bar
+
+# Isca: reconstruct from the actual saved bk/pk hybrid-coordinate coefficients
+# (p_half = pk + bk*ps), not re-derived from the uneven_sigma formula by hand
+isca_grid = xr.open_dataset('../../../../../isca_data/lian_showman_jupiter_modeA_t170_1000day/run0001/atmos_10day.nc')
+p_half_i = (isca_grid.pk.values + isca_grid.bk.values * (ps_bar * 1e5)) / 1e5
+p_full_i = isca_grid.pfull.values / 1000.0  # hPa -> bar
+
+print(f"n_levels: dinosaur={len(p_full_d)}, Isca={len(p_full_i)}")
+print(f"top level:    dinosaur={p_full_d[0]:.2e} bar, Isca={p_full_i[0]:.2e} bar")
+print(f"bottom level: dinosaur={p_full_d[-1]:.3f} bar, Isca={p_full_i[-1]:.3f} bar")
+""")
+
+code(r"""
+fig, axes = plt.subplots(1, 2, figsize=(13, 5.5))
+
+for ax, ylim, title in [(axes[0], (25, 1e-5), 'full column'), (axes[1], (3, 0.3), 'zoomed near 1 bar')]:
+    ax.plot(np.arange(len(p_full_d)), p_full_d, 'o-', ms=3, label='dinosaur')
+    ax.plot(np.arange(len(p_full_i)), p_full_i, 's-', ms=3, label='Isca')
+    ax.axhline(1.0, color='gray', ls='--', lw=1)
+    ax.set_yscale('log')
+    ax.set_ylim(*ylim)
+    ax.set_xlabel('level index (0=top)')
+    ax.set_title(title)
+    ax.legend()
+axes[0].set_ylabel('pressure [bar]')
+fig.suptitle('T170 vertical grids: dinosaur vs. Isca (25 bar surface)', y=1.02)
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+Both grids are finer near the top and coarser at depth (as expected for
+any sigma-like coordinate), and the two curves track each other closely
+across the whole column — no sign of one codebase concentrating levels
+in a systematically different part of the atmosphere overall.
+""")
+
+code(r"""
+# Resolving power specifically at ~1 bar: which level sits closest, and how
+# thick is its layer (both in linear pressure and in log-pressure, since a
+# quasi-log-spaced grid is arguably better characterized by dlnp)
+k_d = int(np.argmin(np.abs(p_full_d - 1.0)))
+k_i = int(np.argmin(np.abs(p_full_i - 1.0)))
+
+dp_d = p_half_d[k_d + 1] - p_half_d[k_d]
+dlnp_d = np.log(p_half_d[k_d + 1]) - np.log(p_half_d[k_d])
+dp_i = p_half_i[k_i + 1] - p_half_i[k_i]
+dlnp_i = np.log(p_half_i[k_i + 1]) - np.log(p_half_i[k_i])
+
+print(f"dinosaur: level {k_d} at p={p_full_d[k_d]:.3f} bar, layer [{p_half_d[k_d]:.3f}, {p_half_d[k_d+1]:.3f}] bar, "
+      f"dp={dp_d:.3f} bar, dlnp={dlnp_d:.3f}")
+print(f"Isca:     level {k_i} at p={p_full_i[k_i]:.3f} bar, layer [{p_half_i[k_i]:.3f}, {p_half_i[k_i+1]:.3f}] bar, "
+      f"dp={dp_i:.3f} bar, dlnp={dlnp_i:.3f}")
+print()
+print(f"levels within a factor of 2 of 1 bar (0.5-2 bar): "
+      f"dinosaur={int(np.sum((p_full_d >= 0.5) & (p_full_d <= 2.0)))}, "
+      f"Isca={int(np.sum((p_full_i >= 0.5) & (p_full_i <= 2.0)))}")
+""")
+
+md(r"""
+**Answer: yes, comparably — Isca is modestly finer right at 1 bar, but
+not by a large margin.** At the level nearest 1 bar, `dinosaur`'s layer
+spans [0.87, 1.05] bar (Δp≈0.18 bar, Δln(p)≈0.19) while Isca's spans
+[0.96, 1.12] bar (Δp≈0.16 bar, Δln(p)≈0.16) — Isca's layer is about 15%
+thinner in log-pressure terms at this specific level. Isca also has
+somewhat more levels within a factor of 2 of 1 bar (0.5–2 bar): 9 vs.
+`dinosaur`'s 7 — a real, if modest, difference in local resolution, not
+just at the single nearest level. Not large enough on its own to
+plausibly explain any of the dinosaur-vs-Isca discrepancies found
+elsewhere in this notebook (e.g. mode C, section 16) — a ~30% difference
+in local level count is a much smaller effect than an ~800x gap in eddy
+acceleration — but worth keeping in mind as a genuine, quantified
+asymmetry rather than assuming the two grids are equivalent near 1 bar.
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/results_log.ipynb', 'w') as f:
