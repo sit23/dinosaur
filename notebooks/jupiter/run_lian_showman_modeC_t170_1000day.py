@@ -35,9 +35,12 @@ TOTAL_TIME = 1000 * units.day
 OUTPUT_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     'runs',
-    'lian_showman_modeC_t170_1000day',
+    'lian_showman_modeC_t170_lowtop_1000day',
 )
-EXP_NAME = 'lian_showman_modeC_t170_1000day'
+EXP_NAME = 'lian_showman_modeC_t170_lowtop_1000day'
+# Renamed from lian_showman_modeC_t170_1000day (2026-09-07): same reason as
+# run_lian_showman_modeA_t170_1000day.py -- SCALE_HEIGHTS changed 11 -> 6
+# without a layer-count change. Not relaunched yet, renamed for safety only.
 
 
 def main():

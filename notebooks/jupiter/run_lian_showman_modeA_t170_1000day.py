@@ -45,9 +45,16 @@ TOTAL_TIME = 1000 * units.day
 OUTPUT_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     'runs',
-    'lian_showman_modeA_t170_1000day',
+    'lian_showman_modeA_t170_lowtop_1000day',
 )
-EXP_NAME = 'lian_showman_modeA_t170_1000day'
+EXP_NAME = 'lian_showman_modeA_t170_lowtop_1000day'
+# Renamed from lian_showman_modeA_t170_1000day (2026-09-07): SCALE_HEIGHTS
+# changed 11 -> 6 below without a layer-count change, so the old checkpoint
+# would otherwise look "compatible" under run_integration_chunked's resume
+# check as it stood before this session's fix (which now catches this via
+# the vertical_boundaries fingerprint) -- renaming avoids relying on that
+# fix alone and keeps the old (SCALE_HEIGHTS=11) run's output on disk intact
+# for comparison.
 
 
 def main():
