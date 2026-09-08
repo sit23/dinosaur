@@ -3117,6 +3117,139 @@ acceleration — but worth keeping in mind as a genuine, quantified
 asymmetry rather than assuming the two grids are equivalent near 1 bar.
 """)
 
+# ---------------------------------------------------------------------------
+md(r"""
+## 19. Mode A T170 with the lower model top: does 1 bar change?
+
+Section 18 found dinosaur's lower model top (`SCALE_HEIGHTS` 11 -> 6,
+matching Isca's actual top instead of resolving three unforced decades
+above it) tightens near-1-bar resolution as a side effect: 13 vs. the old
+grid's 7 levels within a factor of 2 of 1 bar. Stephen's question: does
+that finer resolution actually change eddy behavior there? Rerun of
+`run_lian_showman_modeA_t170_1000day.py` (full 1000 days, otherwise
+identical setup) against the existing old-top run from section 11.
+""")
+
+code(r"""
+t170_modeA_lowtop = load_run('lian_showman_modeA_t170_lowtop_1000day')
+print('grid:', t170_modeA_lowtop.sizes['lon'], 'x', t170_modeA_lowtop.sizes['lat'],
+      'x', t170_modeA_lowtop.sizes['level'], 'levels')
+ke_lowtop = t170_modeA_lowtop['total_kinetic_energy'].values
+print('all finite:', bool(np.isfinite(ke_lowtop).all()))
+for d in [50, 100, 300, 500, 700, 1000]:
+    idx = int(np.argmin(np.abs(t170_modeA_lowtop.time.values - d)))
+    print(f"day {int(t170_modeA_lowtop.time.values[idx]):4d}: total_kinetic_energy={ke_lowtop[idx]:.3f}")
+""")
+
+code(r"""
+target_days = [50, 300, 350, 1000]
+sigma_lowtop = t170_modeA_lowtop.level.values
+lat_lowtop = t170_modeA_lowtop.lat.values
+ps_lowtop = float(t170_modeA_lowtop['surface_pressure'].mean())
+p_bar_lowtop = sigma_lowtop * ps_lowtop / 1e5
+
+fig, axes = plt.subplots(1, 4, figsize=(20, 5), sharey=True)
+for col_idx, td in enumerate(target_days):
+    idx = int(np.argmin(np.abs(t170_modeA_lowtop.time.values - td)))
+    actual_day = int(t170_modeA_lowtop.time.values[idx])
+    u = t170_modeA_lowtop['u'].isel(time=idx).mean('lon').compute().values
+    ax = axes[col_idx]
+    vmax = max(np.abs(np.nanmin(u)), np.abs(np.nanmax(u)), 1.0)
+    pcm = ax.pcolormesh(lat_lowtop, p_bar_lowtop, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+    ax.set_yscale('log')
+    ax.set_title(f'day {actual_day}')
+    ax.set_xlabel('latitude [deg]')
+    fig.colorbar(pcm, ax=ax, shrink=0.85, label='u [m/s]')
+axes[0].set_ylabel('pressure [bar]')
+axes[0].invert_yaxis()  # sharey=True: invert once, not once per axis
+fig.suptitle('dinosaur, T170, mode A, low top (SCALE_HEIGHTS=6): zonal-mean u evolution', y=1.03)
+plt.tight_layout()
+plt.show()
+""")
+
+code(r"""
+# Same eddy diagnostics as section 11, but also evaluated AT the level nearest
+# 1 bar specifically (not just the column max), since that's the resolution
+# that actually changed -- a column-max comparison alone could miss a
+# level-specific effect, or attribute a change to the wrong level entirely.
+def eddy_stats_at_1bar(ds, p_bar):
+    window = ds.time.values >= (ds.time.values.max() - 200)
+    sub = ds.isel(time=window)
+    u_w, v_w = sub['u'].compute(), sub['v'].compute()
+    mom_flux = lsd.eddy_flux(u_w, v_w)
+    accel = lsd.meridional_divergence(mom_flux['total'], radius=RADIUS_JUP).compute().values
+    k1bar = int(np.argmin(np.abs(p_bar - 1.0)))
+    return {
+        'k1bar': k1bar, 'p_at_k1bar': p_bar[k1bar],
+        'accel_at_1bar': float(np.abs(accel[k1bar]).max()),
+        'accel_max_overall': float(np.abs(accel).max()),
+        'k_of_max': int(np.unravel_index(np.argmax(np.abs(accel)), accel.shape)[0]),
+    }
+
+stats_old = eddy_stats_at_1bar(t170_modeA, p_bar_t170a)
+stats_new = eddy_stats_at_1bar(t170_modeA_lowtop, p_bar_lowtop)
+
+u_last_lt, v_last_lt = t170_modeA_lowtop['u'].isel(time=-1), t170_modeA_lowtop['v'].isel(time=-1)
+u_bar_lt, v_bar_lt = u_last_lt.mean('lon'), v_last_lt.mean('lon')
+zke_lt = float((0.5 * (u_bar_lt**2 + v_bar_lt**2)).sum().compute())
+eke_lt = float((0.5 * ((u_last_lt - u_bar_lt)**2 + (v_last_lt - v_bar_lt)**2)).mean('lon').sum().compute())
+
+print(f"{'run':32s} {'p @ nearest-1bar level':>22s} {'|eddy accel| @1bar':>20s} "
+      f"{'max |eddy accel| overall':>26s} {'day-1000 eddy fraction':>24s}")
+print(f"{'dinosaur, old top (SH=11)':32s} {stats_old['p_at_k1bar']:22.4f} "
+      f"{stats_old['accel_at_1bar']:20.3e} {stats_old['accel_max_overall']:26.3e} "
+      f"{eke_t170a/(zke_t170a+eke_t170a):24.6f}")
+print(f"{'dinosaur, low top (SH=6)':32s} {stats_new['p_at_k1bar']:22.4f} "
+      f"{stats_new['accel_at_1bar']:20.3e} {stats_new['accel_max_overall']:26.3e} "
+      f"{eke_lt/(zke_lt+eke_lt):24.6f}")
+""")
+
+code(r"""
+# Direct overlay: zonal-mean u at the level nearest 1 bar, day 1000, both grids
+fig, ax = plt.subplots(figsize=(7, 5))
+u_old_1bar = t170_modeA['u'].isel(time=-1, level=stats_old['k1bar']).mean('lon').compute()
+u_new_1bar = t170_modeA_lowtop['u'].isel(time=-1, level=stats_new['k1bar']).mean('lon').compute()
+ax.plot(lat_t170a, u_old_1bar, label=f"old top (p={stats_old['p_at_k1bar']:.3f} bar)")
+ax.plot(lat_lowtop, u_new_1bar, label=f"low top (p={stats_new['p_at_k1bar']:.3f} bar)")
+ax.set_xlabel('latitude [deg]')
+ax.set_ylabel('zonal-mean u [m/s]')
+ax.legend()
+ax.set_title('Mode A, T170, day 1000: zonal-mean u nearest 1 bar')
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+**Yes, it changes 1-bar behavior — but the opposite way finer resolution
+might suggest: the low-top run is *more* laminar, not less.** Day-1000
+column-integrated eddy-KE fraction drops from 0.82% (old top) to 0.02%
+(low top) — a ~36x reduction — and eddy acceleration evaluated specifically
+at the level nearest 1 bar drops by almost three orders of magnitude
+(1.7e-7 -> 2.7e-10 m/s²). The zonal-mean-u-at-1-bar overlay shows both
+runs settle into the same smooth, essentially featureless meridional
+profile — the low-top version is just even smoother, with none of the old
+run's small residual wiggle.
+
+The column-max eddy acceleration also moves: both runs peak in the deep
+atmosphere (~11 bar) rather than near 1 bar in either case, but the peak
+value itself falls by an order of magnitude too (1.7e-6 -> 1.2e-7 m/s²)
+with the lower top — so this isn't a 1-bar-specific effect, it's a
+domain-wide reduction in eddy activity.
+
+**A plausible reading**: mode A's small residual eddy signal in the old,
+tall-topped run may have been partly seeded or amplified by the upper
+~3 unforced decades (2e-4 to ~0.03 bar) that the low top removes entirely
+— e.g. wave reflection or activity near that distant model top/sponge
+layer, rather than genuine dynamics at the 1 bar level itself. If so, the
+low-top run's *smoother* 1-bar structure is arguably the more trustworthy
+one, not a resolution-driven improvement that got lost. Either way, this
+rules out "finer 1-bar resolution alone unlocks more eddy activity" as an
+explanation for mode A/C's standing disagreement with the paper (section
+17) — if anything it points the other direction, and away from resolution
+as the missing ingredient entirely, back toward the paper's own
+MITgcm-numerics caveat (section 9) as the more likely explanation.
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/results_log.ipynb', 'w') as f:
