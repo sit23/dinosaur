@@ -49,17 +49,18 @@ P0 = 3e5 * units.pascal  # 3 bar, matching Isca's `reference_sea_level_press` in
 DT = 10 * units.minute
 SAVE_EVERY = 10 * units.day
 CHECKPOINT_EVERY = 50 * units.day
-TOTAL_TIME = 6000 * units.day
+TOTAL_TIME = 25000 * units.day
 # History on the OLD (25 bar/60 level) grid, kept for context: extended
 # twice (2026-09-02), 1000 -> 3000 days because KE hadn't plateaued, then
 # 3000 -> 6000 because neither the constant- nor polar-enhanced case had
 # developed real eddy activity by day 3000 (grey_radiation_results_log.ipynb
-# section 5). Isca's own poster runs at this grid (3 bar/40 levels) needed
-# ~27,000 days before a real equatorial jet formed -- 6000 days is likely
-# still not enough on the new grid either; this now starts fresh (renamed
-# output dir below, no checkpoint to resume from) rather than resuming the
-# old grid's run, so TOTAL_TIME may need extending again once this is
-# actually relaunched.
+# section 5). Set to 25000 (2026-09-08) to match the actual equilibration
+# point measured directly from Isca's own poster-run data this session
+# (del_flux=0.0's KE/OLR trajectory settles into fluctuation-dominated
+# quasi-equilibrium by day ~20,000-25,000, not the ~27,000 guessed
+# previously). Measured wall-clock on this grid: ~21.9 min/1000 days
+# steady-state, so ~9.1 hours total. Resumes from the wall-clock-benchmark
+# checkpoint (day 200) rather than restarting.
 
 # Lian & Showman's own smaller-planet parameters -- see
 # run_grey_radiation_t85_smoketest.py's comments for why a matching custom
