@@ -559,6 +559,111 @@ md(r"""
   Phase 2's Isca-side validation is still incomplete.
 """)
 
+# ---------------------------------------------------------------------------
+# Added directly by Stephen in the notebook itself (2026-09-07/08) -- folded
+# into the builder script here so regenerating this notebook doesn't lose
+# it, matching the lesson learned from doing exactly that to results_log.ipynb
+# earlier this session.
+md(r"""
+Stephen's thoughts after section 6:
+
+1) I'd like to check against my own Isca runs that I did for the poster, as these did run and worked fine in this exact parameter regime.
+2) I'd like to test the baroclinic instability hypothesis, probably by looking at the Eady growth rate in some of these runs.
+3) I'd like to ask about how the bottom-boundary heat flux has been implemented. In the original Isca version it used a prescribed heating, but then the OLR imbalance wasn't the same as the bottom boundary heating in the column model.
+4) I would like to move the grey-radiation runs to radiation settings as close as possible to those used in Isca (including sw absorption etc). The SW absorption in particular is the only way this sort of model knows about the eq-to-pole t gradient imposed by the solar radiation, as when atm_abs=0 all of that will be absorbed at the gp 'surface'.
+5) The best way to look at all this stuff would be to re-read my Jupiter log when I worked on this in Isca a couple of years ago. This word document is now in the papers folder, and describes the work I did to make the poster.
+""")
+
+# ---------------------------------------------------------------------------
+md(r"""
+## 7. Matched-config verification: is the archived poster data trustworthy?
+
+Directly answers item 1 above. The archived `isca_data_intel` poster runs
+(`small_giant_planet_t85_low_diss_consv_energy_del_flux_*`, traced this
+session to Isca commit `e95e2132` on branch `moist_giant_23`) were compiled
+with the real Intel `ifort`/`icc` toolchain, no longer installed on this
+machine -- only `ifx`/`icx` (Intel's newer LLVM-based compilers) and
+gfortran remain. Before reusing that archived data (rather than re-running
+~27,000 days from scratch) for the matched-config comparison below, this
+checks whether a fresh rebuild actually reproduces it.
+
+**gfortran reproduction failed outright**: resuming from each case's
+`res0005.tar.gz` (day 900) and continuing forward, both cases blew up
+within single-digit days (`temperatures out of valid range`) -- a genuine
+gfortran-vs-Intel numerical divergence, investigated in full in the
+separate `gfortran_intel_comparison.ipynb` notebook (concentrated
+specifically in the deepest, most optically-thick layers).
+
+**Intel (`ifx`/`icx`) reproduction, however, tracks the original closely.**
+Resuming from the same restarts and running the same 5 segments (days
+900-1800) with `ifx`/`icx`:
+""")
+
+code(r"""
+import xarray as xr
+import numpy as np
+
+def load_run(base_dir, exp, n_runs, start=1):
+    files = [f'{base_dir}/{exp}/run{i:04d}/atmos_3monthly.nc' for i in range(start, start+n_runs)]
+    return xr.open_mfdataset(files, decode_times=False)
+
+def ke_proxy(ds):
+    return (0.5*(ds['ucomp']**2 + ds['vcomp']**2)).mean(('lon','lat','pfull')).compute()
+
+def max_u(ds):
+    return np.abs(ds['ucomp']).max(('lon','lat','pfull')).compute()
+
+for case in ['-8.0', '0.0']:
+    new = load_run('/home/links/sit204/isca_data_intel_verify_2026',
+                    f'giant_planet_verify_del_flux_{case}', 5)
+    orig = load_run('/home/links/sit204/isca_data_intel',
+                     f'small_giant_planet_t85_low_diss_consv_energy_del_flux_{case}', 5, start=6)
+    ke_new, ke_orig = ke_proxy(new).values, ke_proxy(orig).values
+    mu_new, mu_orig = max_u(new).values, max_u(orig).values
+    ke_pct = 100 * (ke_new - ke_orig) / ke_orig
+    mu_pct = 100 * (mu_new - mu_orig) / mu_orig
+    print(f"del_flux={case}: KE rel. diff max={np.abs(ke_pct).max():.2f}%, "
+          f"max|u| rel. diff max={np.abs(mu_pct).max():.2f}% (over days 900-1800)")
+""")
+
+md(r"""
+Both cases stay within **~1.7% relative KE difference and ~1.4% relative
+max|u| difference** over the full 900-day comparison window -- essentially
+bit-identical at the very first common sample (day 945, right after the
+shared restart), growing to ordinary chaotic-level spread, nowhere near
+gfortran's catastrophic divergence. **The archived data is trustworthy and
+safe to reuse** -- no need to re-run the full ~27,000-day production runs.
+""")
+
+md(r"""
+## 8. New dinosaur runs at the matched config
+
+Item 4 above (match dinosaur's grey-radiation settings to Isca's) was
+already done earlier this session: T85, 3 bar, 40 levels, `scale_heights=
+4.5`, `internal_flux_method='upward_lw_bc'`, `integration_method='pade'`
+-- all now confirmed to match the archived poster runs' actual `input.nml`
+exactly (not just the parameters that happened to be documented). The
+polar-enhanced driver was also switched from an earlier ad-hoc profile to
+`legendre_p2_internal_flux(5.7, -8.0)`, matching Isca's `delta_int_flux`
+parametrization precisely.
+
+Target duration (25,000 days) comes from this session's own analysis of
+the archived data's equilibration point (KE/OLR settle into
+fluctuation-dominated quasi-equilibrium by day ~20,000-25,000, not the
+~27,000 previously guessed) -- see the wall-clock estimate and launch
+decision recorded in the session's own history.
+""")
+
+md(r"""
+**Not yet analyzed here** -- the actual dinosaur-side write-up (KE/OLR
+equilibration trajectory, Eady growth rate via `eady_diagnostics.py`,
+zonal-mean u structure at equilibrium, and a direct dinosaur-vs-Isca
+comparison against the archived/verified data above, answering items 2 and
+3 from Stephen's notes) is a follow-up once both matched-config runs have
+completed and been checked. `del_flux=0.0` finished this session (all
+25,000 days, ~10.1 hours); `del_flux=-8.0` is running now.
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/grey_radiation_results_log.ipynb', 'w') as f:
