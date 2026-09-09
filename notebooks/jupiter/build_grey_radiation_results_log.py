@@ -633,6 +633,81 @@ bit-identical at the very first common sample (day 945, right after the
 shared restart), growing to ordinary chaotic-level spread, nowhere near
 gfortran's catastrophic divergence. **The archived data is trustworthy and
 safe to reuse** -- no need to re-run the full ~27,000-day production runs.
+
+Zonal-mean structure at the last common day (day 1755), raw fields side by
+side plus the difference, for both zonal wind and temperature:
+""")
+
+code(r"""
+def zonal_mean_comparison_plot(case):
+    new = load_run('/home/links/sit204/isca_data_intel_verify_2026',
+                    f'giant_planet_verify_del_flux_{case}', 5)
+    orig = load_run('/home/links/sit204/isca_data_intel',
+                     f'small_giant_planet_t85_low_diss_consv_energy_del_flux_{case}', 5, start=6)
+
+    u_new = new['ucomp'].isel(time=-1).mean('lon').values
+    u_orig = orig['ucomp'].isel(time=-1).mean('lon').values
+    t_new = new['temp'].isel(time=-1).mean('lon').values
+    t_orig = orig['temp'].isel(time=-1).mean('lon').values
+    lat = new.lat.values
+    pfull = new.pfull.values
+    day = float(new.time.values[-1])
+
+    fig, axes = plt.subplots(2, 3, figsize=(16, 9))
+    vmax_u = max(np.abs(u_new).max(), np.abs(u_orig).max())
+    for ax, data, title in [(axes[0, 0], u_new, 'new (Intel repro)'), (axes[0, 1], u_orig, 'original')]:
+        pcm = ax.pcolormesh(lat, pfull, data, cmap='RdBu_r', vmin=-vmax_u, vmax=vmax_u, shading='auto')
+        ax.set_yscale('log'); ax.invert_yaxis()
+        ax.set_title(f'u, {title}, day {day:.0f}')
+        fig.colorbar(pcm, ax=ax, shrink=0.85, label='m/s')
+    du = u_new - u_orig
+    vmax_du = np.abs(du).max()
+    pcm = axes[0, 2].pcolormesh(lat, pfull, du, cmap='RdBu_r', vmin=-vmax_du, vmax=vmax_du, shading='auto')
+    axes[0, 2].set_yscale('log'); axes[0, 2].invert_yaxis()
+    axes[0, 2].set_title(f'u diff (new-orig), max|du|={vmax_du:.2f} m/s')
+    fig.colorbar(pcm, ax=axes[0, 2], shrink=0.85, label='m/s')
+
+    vmin_t, vmax_t = min(t_new.min(), t_orig.min()), max(t_new.max(), t_orig.max())
+    for ax, data, title in [(axes[1, 0], t_new, 'new (Intel repro)'), (axes[1, 1], t_orig, 'original')]:
+        pcm = ax.pcolormesh(lat, pfull, data, cmap='inferno', vmin=vmin_t, vmax=vmax_t, shading='auto')
+        ax.set_yscale('log'); ax.invert_yaxis()
+        ax.set_title(f'T, {title}, day {day:.0f}')
+        fig.colorbar(pcm, ax=ax, shrink=0.85, label='K')
+    dt = t_new - t_orig
+    vmax_dt = np.abs(dt).max()
+    pcm = axes[1, 2].pcolormesh(lat, pfull, dt, cmap='RdBu_r', vmin=-vmax_dt, vmax=vmax_dt, shading='auto')
+    axes[1, 2].set_yscale('log'); axes[1, 2].invert_yaxis()
+    axes[1, 2].set_title(f'T diff (new-orig), max|dT|={vmax_dt:.3f} K')
+    fig.colorbar(pcm, ax=axes[1, 2], shrink=0.85, label='K')
+
+    for ax in axes[-1, :]:
+        ax.set_xlabel('latitude [deg]')
+    axes[0, 0].set_ylabel('pressure [hPa]')
+    axes[1, 0].set_ylabel('pressure [hPa]')
+    fig.suptitle(f'del_flux={case}: zonal-mean u and T, day {day:.0f} '
+                 '(Intel reproduction vs. original archived data)')
+    plt.tight_layout()
+    plt.show()
+    print(f'max|du|={vmax_du:.3f} m/s, max|dT|={vmax_dt:.4f} K')
+
+zonal_mean_comparison_plot('-8.0')
+""")
+
+code(r"""
+zonal_mean_comparison_plot('0.0')
+""")
+
+md(r"""
+Raw fields are visually indistinguishable between the two builds in both
+cases -- same equatorial retrograde jet aloft, same deep prograde flanks,
+same temperature structure top to bottom. The difference panels confirm
+what the KE/max|u| percentages already said: small (max **4.3 m/s** /
+**1.06 K** for `del_flux=-8.0`, **7.1 m/s** / **0.83 K** for `del_flux=
+0.0`), structured (not noise-like) differences concentrated around the
+tropopause (~50-150 hPa), not spread uniformly or growing without bound.
+Consistent with ordinary compiler-level rounding differences propagating
+through 900 days of otherwise-identical dynamics, not anything resembling
+gfortran's deep-atmosphere blow-up mechanism.
 """)
 
 md(r"""
