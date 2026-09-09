@@ -187,9 +187,9 @@ for case, marker in [('-8.0', 'o'), ('0.0', 's')]:
     axes[1].plot(dt, pfull, marker + '-', label=f'del_flux={case}')
 for ax, title in [(axes[0], 'max |du| (zonal-mean u)'), (axes[1], 'max |dT| (zonal-mean T)')]:
     ax.set_yscale('log')
-    ax.invert_yaxis()
     ax.set_xlabel(title.split('(')[0].strip() + ' [' + ('m/s' if 'du' in title else 'K') + ']')
     ax.legend()
+axes[0].invert_yaxis()  # sharey=True: invert once, not once per axis
 axes[0].set_ylabel('pressure [hPa]')
 fig.suptitle('Day-1 (day 900.5) gfortran-vs-Intel divergence by level')
 plt.tight_layout()
