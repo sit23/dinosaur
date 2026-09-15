@@ -575,6 +575,7 @@ def run_integration_chunked(
     temp_tau: 'units.Quantity | None' = None,
     temp_order: int = 2,
     resume: bool = True,
+    extra_filters: list | None = None,
 ):
   """Runs a long integration in checkpointed chunks.
 
@@ -651,6 +652,14 @@ def run_integration_chunked(
       2=del^4, ...), used only when filter_type='per_field_diffusion'.
     resume: if `True` (default) and a matching checkpoint exists, continue
       from it instead of starting over.
+    extra_filters: additional `state -> state` step filters (e.g.
+      `vertical_diffusion.make_step_filter`'s output), applied after the
+      spectral filter(s) selected by `filter_type`. `None` (default)
+      reproduces every existing driver script's behavior exactly. Whether
+      this was `None` or not is recorded in the resume-compatibility
+      `config` (see below) -- switching it on/off is caught on resume, but
+      changes to an extra filter's own internal parameters are not (they
+      aren't easily hashable/comparable generically).
 
   Returns:
     The final model `State` after `total_time`.
@@ -698,6 +707,7 @@ def run_integration_chunked(
           float(b) for b in coords.vertical.boundaries
       ],
       'filter_type': filter_type,
+      'has_extra_filters': bool(extra_filters),
   }
 
   start_chunk = 0
@@ -777,6 +787,8 @@ def run_integration_chunked(
     ]
   else:
     raise ValueError(f'unknown filter_type {filter_type!r}')
+  if extra_filters:
+    filters = filters + list(extra_filters)
   step_fn = dinosaur.time_integration.step_with_filters(step_fn, filters)
   advance_chunk = jax.jit(
       dinosaur.time_integration.trajectory_from_step(
