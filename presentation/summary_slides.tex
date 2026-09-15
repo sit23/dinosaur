@@ -1,0 +1,653 @@
+% Living summary deck for the Jupiter GCM project (dinosaur vs Isca).
+% Update this whenever a notebook gains a new headline result -- pull in the figure/number
+% only, not the full derivation (that lives in the notebooks). Rebuild with:
+%   pdflatex -interaction=nonstopmode -output-directory=. summary_slides.tex
+\documentclass[aspectratio=169]{beamer}
+\usetheme{Madrid}
+\usecolortheme{seahorse}
+\graphicspath{{figs/}}
+\setbeamerfont{itemize/enumerate body}{size=\small}
+\setbeamerfont{itemize/enumerate subbody}{size=\small}
+
+\title{Jupiter GCM Comparison: dinosaur vs.\ Isca}
+\subtitle{Project summary}
+\author{Stephen Thomson}
+\date{\today}
+
+\begin{document}
+
+\frame{\titlepage}
+
+\begin{frame}{Motivation}
+\begin{itemize}
+  \item \texttt{dinosaur}: Google's JAX-based spectral GCM, runs on GPU -- potentially a much
+    faster alternative to Isca (Fortran/MPI, CPU-only) for Jupiter GCM science.
+  \item Isca is the trusted, validated codebase (including Stephen's own published poster work
+    on giant-planet internal heat flux) -- \texttt{dinosaur} is not, yet.
+  \item \textbf{Goal:} verify \texttt{dinosaur} reproduces Isca's Jupiter dynamics before trusting
+    it for new science, understand where and why the two disagree when they do.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Project structure}
+\begin{enumerate}
+  \item \textbf{Lian-Showman comparison}: validate \texttt{dinosaur}'s dynamical core against
+    Isca and against Lian \& Showman (2008) directly, using their relaxation-forcing test.
+  \item \textbf{Grey-radiation Jupiter GCM}: port Stephen's actual poster science (Schneider \&
+    Liu 2009 radiation + internal heat flux) to \texttt{dinosaur}, compare against Isca.
+  \item \textbf{gfortran vs.\ Intel investigation}: Isca's giant-planet configuration crashes
+    under gfortran (the only compiler realistically available for CI) but not Intel -- why?
+  \item \textbf{Timestep-sensitivity investigation}: is the gfortran/Intel gap a shared numerical
+    "knife edge", or something more specific to gfortran's numerics?
+\end{enumerate}
+\end{frame}
+
+\section{Lian-Showman relaxation-forcing comparison}
+
+\begin{frame}{Setup: three forcing patterns, from the paper that started this}
+\begin{columns}
+\column{0.4\textwidth}
+\includegraphics[width=\textwidth]{ls_paper_fig2_crop.png}
+\column{0.6\textwidth}
+\begin{itemize}
+  \item Lian \& Showman (2008): Held-Suarez-style relaxation toward zonally-symmetric target
+    temperature profiles, three variants (\textbf{modes A/B/C}, real paper figure at left) with
+    different latitudinal forcing patterns, at Jupiter's rotation rate/radius.
+  \item Goal: does \texttt{dinosaur} reproduce Isca's dynamics for this well-understood test
+    case, and does either reproduce the actual published paper?
+  \item Tested at T85 and T170 (the paper's own resolution), with a T213 excursion.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{A real bug found and fixed: the classic spectral "pole problem"}
+\begin{columns}
+\column{0.5\textwidth}
+\includegraphics[width=\textwidth]{ls_pole_instability.png}
+\column{0.5\textwidth}
+\includegraphics[width=\textwidth]{ls_fixed_perfield_filter.png}
+\end{columns}
+\begin{itemize}
+  \item \texttt{dinosaur}'s reference T85 run blew up near the pole -- diagnosed via eddy KE and
+    the zonal-wavenumber spectrum, not just observed.
+  \item \textbf{Fixed} with per-field hyperdiffusion (SPEEDY/jax-gcm-style aggressive
+    divergence-specific damping) -- clean 1000-day equilibration, pole/equator signature
+    genuinely reversed, not just suppressed.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Validated against the paper's own Figure 3 -- mode A}
+\centering
+\includegraphics[width=0.42\textwidth,height=0.68\textheight,keepaspectratio]{ls_fig3_stacked_comparison.png}
+\raggedright
+\begin{itemize}
+  \item Published figure (top) directly above \texttt{dinosaur} at matched simulated days
+    (T85/T213 rows) -- a real side-by-side, not just internal consistency.
+  \item Same double-peaked jet structure strengthening and deepening over the same time course.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{...and against Figure 4 -- mode B, the demanding case}
+\centering
+\includegraphics[width=0.5\textwidth,height=0.68\textheight,keepaspectratio]{ls_fig4_stacked_comparison.png}
+\raggedright
+\begin{itemize}
+  \item Published Figure 4 (top) vs.\ \texttt{dinosaur} T85 (bottom) at matched days.
+  \item Same narrow multi-jet banding at day $\sim$10-12, same equatorial superrotating jet
+    emerging near 1 bar by day $\sim$100, same deep jet by day $\sim$1000.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{T170 (paper resolution): modes A and B agree well with Isca}
+\begin{columns}
+\column{0.5\textwidth}
+\includegraphics[width=\textwidth]{ls_t170_modeA_vs_isca.png}
+\column{0.5\textwidth}
+\includegraphics[width=\textwidth]{ls_t170_modeB_vs_isca.png}
+\end{columns}
+\begin{itemize}
+  \item Mode A: both codebases stay essentially laminar, agreeing at the noise floor.
+  \item Mode B (the demanding case -- real dynamics develops on both): \textbf{closest
+    quantitative match found anywhere} -- matched jet depth/sign, eddy acceleration within
+    $\sim$1.4x.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Mode C breaks the pattern -- a real, unexplained gap}
+\centering
+\includegraphics[width=0.48\textwidth]{ls_t170_modeC_vs_isca.png}
+\raggedright
+\begin{itemize}
+  \item \texttt{dinosaur} develops substantial eddy activity (comparable to mode B); Isca stays
+    as laminar as its own mode A -- an \textbf{$\sim$800x gap} in eddy acceleration at matched
+    time, verified not to be a config or analysis error.
+  \item Pattern: the two codebases agree whenever forcing is clearly stable (A) or robustly
+    unstable on both (B) -- disagreement shows up in this \emph{marginal} case.
+  \item No confident root cause identified yet.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Does the low top resolve mode C's gap? Day $\sim$300: looks that way}
+\centering
+\includegraphics[width=0.78\textwidth,height=0.5\textheight,keepaspectratio]{ls_modeC_threeway.png}
+\raggedright
+\begin{itemize}
+  \item Day $\sim$300 eddy-KE fraction: old top is \textbf{42x} Isca's level; low top is
+    \textbf{0.2x} -- looks converged, even slightly past Isca to the quiet side.
+  \item Visually: old top's small equatorial red spot (a spurious feature) is gone in low top,
+    which now looks closer to Isca's own smooth structure.
+  \item \textbf{This snapshot turns out to be misleading} -- see the full 1000-day trajectory next.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{The full 1000 days: delayed onset, not suppression}
+\centering
+\includegraphics[width=0.6\textwidth,height=0.48\textheight,keepaspectratio]{ls_modeC_eddy_frac_trajectory.png}
+\raggedright
+\begin{itemize}
+  \item Low top's day-300 quiet reading was a real but \textbf{temporary minimum} -- eddy
+    activity rises from $\sim$day 450, peaks $\sim$day 750, settles $\sim$15-20x the Isca
+    reference by day 1000. Old top destabilizes earlier ($\sim$day 200-300), plateaus higher
+    ($\sim$300x the reference).
+  \item \textbf{Revised conclusion}: low top delays onset $\sim$400-500 days and cuts magnitude
+    $\sim$10x -- real mitigation, \emph{not} the fix being tested for. Both configurations
+    eventually destabilize where Isca doesn't.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{At 1 bar (day 300): low top matches Isca's $u$ almost exactly}
+\centering
+\includegraphics[width=0.85\textwidth,height=0.62\textheight,keepaspectratio]{ls_modeC_1bar_T_u.png}
+\raggedright
+\begin{itemize}
+  \item Old top has a spurious, sharp equatorial jet spike ($+$10 m/s) at 1 bar -- completely
+    absent from \emph{both} low top and Isca, which track each other almost exactly at this day.
+  \item Still a genuine, real improvement to the 1-bar structure -- just not evidence the
+    underlying instability is gone, per the trajectory on the previous slide.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Vertical grid: finer 1-bar resolution makes it \emph{more} laminar}
+\centering
+\includegraphics[width=0.6\textwidth,height=0.55\textheight,keepaspectratio]{ls_lowtop_1bar_overlay.png}
+\raggedright
+\begin{itemize}
+  \item Lowering \texttt{dinosaur}'s model top (matching Isca's actual top instead of resolving
+    unforced decades above it) incidentally tightens near-1-bar resolution (13 vs.\ 7 levels
+    within a factor of 2).
+  \item Counterintuitive result: eddy-KE fraction at 1 bar drops $\sim$36x, eddy acceleration
+    drops almost three orders of magnitude -- \textbf{finer resolution there, less activity},
+    not more.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Does the low top close mode A's gap with Isca? No -- there wasn't much to close}
+\centering
+\includegraphics[width=0.78\textwidth,height=0.5\textheight,keepaspectratio]{ls_t170_modeA_threeway.png}
+\raggedright
+\begin{itemize}
+  \item Three-way, same day ($\sim$300, Isca's cap): dinosaur old top, dinosaur low top, Isca.
+  \item All three show the same smooth two-lobed pattern -- mode A's agreement with Isca was
+    already close (unlike mode C's $\sim$800x gap), leaving little room for the low top to
+    change.
+  \item If anything the low-top run moves slightly \emph{closer} to Isca -- a small effect on an
+    already-small gap. Mode C (the large gap) is the real test, in progress.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{At 1 bar specifically: low top measurably closer to Isca in $T$}
+\centering
+\includegraphics[width=0.85\textwidth,height=0.62\textheight,keepaspectratio]{ls_modeA_1bar_T_u.png}
+\raggedright
+\begin{itemize}
+  \item Zonal-mean $T$/$u$ at 1 bar, mode A, day $\sim$300, all three cases.
+  \item \textbf{$T$}: dinosaur low top (dashed) sits visibly closer to Isca than old top (solid)
+    at every latitude -- a real, measurable improvement, not just "similarly laminar".
+  \item \textbf{$u$}: both dinosaur versions already track Isca closely -- old top shows a bit
+    more small-scale wiggle (its slightly higher eddy activity), low top is smoother.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Mode B, low top: the wind field matches almost exactly}
+\centering
+\includegraphics[width=0.78\textwidth,height=0.5\textheight,keepaspectratio]{ls_modeB_threeway.png}
+\raggedright
+\begin{itemize}
+  \item Three-way, day $\sim$300: dinosaur old top, dinosaur low top, Isca. Note the low-top
+    panel's domain is genuinely shallower (lower \texttt{scale\_heights}) -- compare only the
+    overlapping pressure range.
+  \item Same characteristic downward equatorial-jet wedge in all three; low top's jet reads
+    somewhat narrower, but the 1-bar line comparison (next slide) is the cleaner test.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{At 1 bar: low top tracks Isca's $u$ almost exactly; $T$ gap halved}
+\centering
+\includegraphics[width=0.85\textwidth,height=0.62\textheight,keepaspectratio]{ls_modeB_1bar_T_u.png}
+\raggedright
+\begin{itemize}
+  \item \textbf{$u$}: low top (dashed) sits almost on top of Isca everywhere, including the
+    mid-latitude wave structure where old top visibly diverges -- same pattern as modes A/C.
+  \item \textbf{$T$}: all three share the same wavenumber-6 pattern with a systematic offset
+    (Isca warmest, old top coldest); low top sits roughly halfway -- narrows but doesn't close
+    the gap.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Mode B eddy activity: persistently quieter than Isca, either top}
+\centering
+\includegraphics[width=0.6\textwidth,height=0.48\textheight,keepaspectratio]{ls_modeB_eddy_frac_trajectory.png}
+\raggedright
+\begin{itemize}
+  \item Unlike modes A/C, \emph{neither} model top gets close to Isca's day-300 reference --
+    both stay a factor of a few below it for the full 1000 days (day-300 ratios 0.20x/0.48x;
+    day-1000 ratios 0.33x/0.11x -- the two dinosaur trajectories cross more than once).
+  \item Isca only has this one reference day here, so this can't become a fair
+    trajectory-vs-trajectory comparison the way the two dinosaur tops can be compared to each
+    other -- a different, less conclusively-resolved kind of gap than mode C's.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Lian-Showman: status and next steps}
+\begin{itemize}
+  \item \textbf{Practical takeaway}: \texttt{dinosaur} is well-supported for robustly unstable
+    regimes (mode B, and by extension the actual grey-radiation science question) and the
+    $\sim$7.5x GPU speed advantage this unlocks -- but marginal/weakly-forced results need
+    sanity-checking against Isca until the mode A/C discrepancy is understood.
+  \item \textbf{Partially mitigated, not resolved}: the low top fixes mode C's spurious 1-bar
+    jet spike, and delays/shrinks (but does not prevent) its eddy-activity onset -- both model
+    tops eventually destabilize over 1000 days where Isca doesn't, so the underlying
+    dinosaur-vs-Isca dynamical difference persists.
+  \item \textbf{Mode B, low top}: closes the 1-bar wind-field gap almost completely (same
+    pattern as A/C) and halves the 1-bar temperature offset, but eddy-KE fraction stays
+    persistently below Isca's single reference point regardless of model top -- a real but
+    differently-shaped residual gap.
+  \item \textbf{Overall}: with all three modes now checked, the dycore itself is judged to
+    behave consistently with Isca -- remaining differences are all in the physics/coupling
+    layer, which is where current effort (grey-radiation, next section) is focused.
+  \item \textbf{Partially resolved, deprioritized}: SpeedyWeather.jl showed much more eddy
+    activity than either \texttt{dinosaur} or Isca at T85 -- a bad Earth-IC explained some but
+    not all of the gap; de-prioritized per Stephen's steer toward the T170 paper comparison.
+  \item \textbf{Follow-up queued}: neither \texttt{dinosaur} nor SpeedyWeather.jl currently stop
+    early on going non-finite (silent NaN propagation burns compute).
+\end{itemize}
+\end{frame}
+
+\section{Grey-radiation Jupiter GCM}
+
+\begin{frame}{Setup: the actual poster science, ported to GPU}
+\begin{itemize}
+  \item Schneider \& Liu (2009) two-stream grey-gas radiation + dry convective adjustment --
+    Stephen's own published giant-planet internal-heat-flux investigation, ported to
+    \texttt{dinosaur}.
+  \item Two \texttt{del\_flux} cases: constant internal heating (\texttt{0.0}) and
+    polar-enhanced heating (\texttt{-8.0}, via a Legendre-$P_2$ profile matching Isca's own
+    parametrization exactly).
+  \item Isca-side smoke test crashed (\texttt{matrix\_invert.f90}, before the first timestep) --
+    cause not identified, unresolved.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Phase 3 exploration: a real effect, but not the poster's mechanism}
+\centering
+\includegraphics[width=0.55\textwidth]{gr_phase3_polar_vs_const.png}
+\raggedright
+\begin{itemize}
+  \item Polar-enhanced flux genuinely, reproducibly suppresses the overturning circulation
+    relative to constant flux (ratio 0.74$\to$0.63 over days 3000-6000) -- a real effect.
+  \item But this configuration's equator-pole temperature contrast is too weak
+    ($\sim$0.2-0.4K) to trigger baroclinic instability, in \emph{either} case -- the poster's
+    actual mechanism (jet reversal via suppressed instability) can't be tested here.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Matched-config verification: the archived poster data is trustworthy}
+\centering
+\includegraphics[width=0.44\textwidth]{gr_isca_repro_verification.png}
+\raggedright
+\begin{itemize}
+  \item Before reusing $\sim$27,000 days of archived Intel-compiled poster data: rebuild Isca and
+    check it reproduces.
+  \item \textbf{gfortran reproduction failed outright} -- the first clue toward the gfortran/Intel
+    investigation.
+  \item \textbf{Intel reproduction tracks closely}: $\sim$1.7\%/1.4\% relative KE/max$|u|$
+    difference over 900 days -- archived data safe to reuse without a costly full rerun.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{New \texttt{dinosaur} runs at the matched config: one equilibrated, one didn't}
+\begin{itemize}
+  \item Both cases run to 25,000 days (target from this project's own equilibration analysis of
+    the archived data).
+  \item \texttt{del\_flux=-8.0}: \textbf{genuinely equilibrated} -- 3.4\% KE range over the last
+    5,000 days, no trend.
+  \item \texttt{del\_flux=0.0}: \textbf{not equilibrated} -- still climbing steadily at day
+    25,000 (50\% range over the last 5,000 days) -- needs a longer run.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{dinosaur vs.\ Isca at equilibrium: same pattern, systematic offset}
+\centering
+\includegraphics[width=0.85\textwidth,height=0.6\textheight,keepaspectratio]{gr_1bar_T_u_comparison.png}
+\raggedright
+\begin{itemize}
+  \item Zonal-mean $T$/$u$ at 1 bar, final state, all four cases (both codebases, both
+    \texttt{del\_flux} values).
+  \item Same qualitative structure throughout -- but \texttt{dinosaur} runs
+    \textbf{$\sim$8-9K warmer} than Isca consistently, with \textbf{$\sim$30\% stronger winds}.
+  \item \texttt{del\_flux=0.0}'s dinosaur curve is a still-evolving snapshot (see previous
+    slide) -- some of its offset may reflect that, not a structural disagreement.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Eady growth rate: baroclinic instability \emph{is} present here}
+\centering
+\includegraphics[width=0.7\textwidth,height=0.55\textheight,keepaspectratio]{gr_eady_growth_rate.png}
+\raggedright
+\begin{itemize}
+  \item New diagnostic (\texttt{eady\_diagnostics.py}), applied to both codebases at equilibrium.
+  \item Unlike Phase 3's weak-gradient runs, \textbf{genuine, order-of-magnitude-consistent
+    baroclinic instability} in both \texttt{dinosaur} and Isca -- fast compared to Earth
+    (plausible at $\sim$6x Earth's rotation rate).
+  \item Some floor-sensitivity and codebase-specific tail behaviour caution against
+    over-interpreting exact numbers -- qualitative agreement is solid, precise magnitude match
+    is not yet established.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{A column model, to isolate physics from the dycore}
+\begin{itemize}
+  \item Since Lian-Showman confirms the dycore behaves, and the grey-radiation gap persists:
+    is it the physics parametrizations, or how they couple to the dycore?
+  \item New \texttt{jupiter\_column\_model.py} -- radiation + convection [+ diffusion], no
+    dycore, calling the exact same functions the full 3D GCM uses -- dinosaur's answer to
+    Isca's own \texttt{ColumnCodeBase} (used on Stephen's poster for the same purpose).
+  \item Runs as standalone scripts, not notebook cells (an earlier nbconvert-based version
+    was replaced after Stephen's own suggestion) -- caches full trajectories to disk so a new
+    question doesn't mean re-running a multi-hour integration.
+  \item Timestep validated at \texttt{dt=43200s} (Isca's own column-model choice, 72x
+    dinosaur's usual 600s) -- no accuracy cost, 70x speedup.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Vertical diffusion: dinosaur had none -- ported, then a real bug found and fixed}
+\begin{itemize}
+  \item \texttt{dinosaur} had \textbf{no vertical-diffusion term at all}; ported Isca's actual
+    Jupiter-specific \texttt{young\_read\_jupiter\_diffusivity} scheme (not the default
+    Earth-like PBL scheme -- an earlier, wrong assumption also corrected this session).
+  \item \textbf{Bug found via this column model}: diffused raw temperature instead of Isca's
+    actual $T + (g/c_p)z$ -- relaxes toward \emph{isothermal} instead of the \emph{dry adiabat},
+    producing a badly-too-cold deep atmosphere that global-mean TOA balance alone didn't catch.
+    Fixed; regression test added.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Headline result: physics alone matches Isca almost exactly}
+\centering
+\includegraphics[width=0.85\textwidth,height=0.6\textheight,keepaspectratio]{gr_column_Tp_threeway.png}
+\raggedright
+\begin{itemize}
+  \item \textbf{Radiation + convection alone (no diffusion) match Isca's own column model to
+    RMS $\sim$1-2K}, at every latitude tested, at \emph{both} the project's reduced "small
+    Jupiter" scale and real Jupiter's actual constants -- strong, direct validation.
+  \item The corrected diffusion term makes the match markedly \emph{worse} (RMS
+    $\sim$15-24K) at both scales -- ruling out small-Jupiter scaling as the cause.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Root cause: a vertical-grid mismatch, not a remaining formula bug}
+\begin{itemize}
+  \item Diffusion is switched off at the very top interface but strongly active
+    ($\sim$250-360 m$^2$/s) a few levels down -- localized, not spurious everywhere.
+  \item \texttt{dinosaur}'s \texttt{equidistant\_log} grid has an extra half-level reaching
+    exactly $\sigma=0$ at the top; Isca's \texttt{uneven\_sigma} grid (at this run's actual
+    \texttt{surf\_res=1.0}) doesn't have it -- confirmed by comparing the two sigma-level
+    arrays directly. Diffusivity scales as $dz^2$, so this one-layer offset is exactly the
+    kind of mismatch that would produce a large, top-localized spurious effect.
+  \item \textbf{Reframing}: since physics alone already matches this well, the persistent
+    3D gap is more likely a dycore-physics \emph{coupling} effect than a missing/wrong
+    physics term -- bumps the spectral-filter hypothesis (next) above diffusion in priority.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{New hypothesis: the spectral damping filter itself differs}
+\begin{itemize}
+  \item Isca's grey-rad reference uses \texttt{'exponential\_cutoff'} -- a \textbf{hard
+    cutoff}, zero damping below wavenumber 60 (T85). Isca's \emph{Lian-Showman} runs use
+    the smooth \texttt{'resolution\_dependent'} default instead; \texttt{dinosaur} has used
+    a smooth filter everywhere, Lian-Showman included -- so only grey-radiation was ever
+    exposed to this mismatch, silently.
+  \item New run: \texttt{dinosaur} using Isca's exact filter (translated and verified
+    numerically to $\sim2.5\times10^{-6}$ agreement with Isca's own formula).
+  \item \textbf{Crashed at day 11,100/25,000, NaN} -- stable to day 11,050, NaN by 11,060.
+    Consistent with hard-cutoff filters' known weakness: wavenumbers 0-59 get zero
+    damping, no warning before a coherent feature there suddenly aliases into instability.
+  \item \textbf{Partial-data reading} (day $\sim$11,000, neither model equilibrated):
+    global-mean $T$ barely moves with the filter swap ($\sim$22K warm either way);
+    max$|u|$ changes a lot (Isca sits between the two dinosaur variants).
+  \item Complementary Isca-side test (Lian-Showman-style damping in Isca): needs Intel --
+    initially thought blocked, wrongly: a local oneAPI install
+    (\texttt{workoniscaintel}) works. Now running correctly ($\sim$day 10,800/27,000 as of
+    writing, no errors) -- result not yet in.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Retry attempt -- caught a reasoning error, crashed even sooner}
+\begin{itemize}
+  \item Retried with a steeper ramp just above the cutoff
+    (\texttt{filter\_order} 2$\to$4, Isca-equivalent \texttt{damping\_order} 4$\to$8),
+    intending to \emph{strengthen} near-cutoff damping and avoid another late crash.
+  \item \textbf{This was backwards.} For $x=(n-\text{cutoff})/(1-\text{cutoff}) \in (0,1)$, a
+    \emph{higher} power gives a \emph{smaller} value ($x^8 < x^4$) -- raising the order
+    actually \emph{weakens} damping through most of the ramp, only rising sharply very close
+    to the truncation limit.
+  \item Consistent with that, the "hardened" retry crashed \emph{sooner} (day 9,350/25,000)
+    than the original exact-match run (day 11,100) -- confirms the mechanism, not just an
+    unlucky retry. Caught and corrected in-session rather than left as a wrong conclusion.
+  \item A genuine hardening would need a \emph{lower} order and/or shorter
+    \texttt{filter\_tau} and/or an earlier cutoff -- not yet attempted a third time, given
+    two crashes' worth of GPU time already spent; left as an open item rather than guessed
+    at again.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Corrected retry: survives, and narrows the gap -- partially}
+\begin{columns}
+\column{0.5\textwidth}
+\includegraphics[width=\textwidth,height=0.78\textheight,keepaspectratio]{grey_hardened2_bias_profile.png}
+\column{0.5\textwidth}
+\begin{itemize}
+  \item Genuine hardening: \texttt{filter\_order} 2$\to$1, \texttt{filter\_tau}
+    7200s$\to$3600s -- verified numerically stronger than the exact-match filter at every
+    wavenumber before launching.
+  \item \textbf{Completed all 25,000/25,000 days, no NaN} -- the first
+    exponential-cutoff-family filter to survive the full run here.
+  \item RMS $T$ bias vs.\ Isca (global+time mean, equilibrated tail): \textbf{11.09K
+    $\to$ 10.69K} ($\sim$4\% better) -- real but modest.
+  \item \textbf{Not evenly distributed}: upper atmosphere improves (top-level bias
+    11.8K$\to$8.8K, $\sim$25\% better) through $\sim$250hPa. Below that -- most of the
+    atmosphere by mass -- unchanged.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Grey-radiation: status and next steps}
+\begin{itemize}
+  \item \textbf{Validated}: radiation and dry convection both match Isca's column-model
+    physics almost exactly in isolation -- the persistent 3D gap is very unlikely to be a
+    missing/wrong base physics term.
+  \item \textbf{Diffusion, run to completion in the full 3D model}: a modest, genuine
+    reduction in the global-mean warm bias ($+6.5$K $\to$ $+5.2$K), but not a clean win --
+    the column-model's top-level artifact reproduces exactly, and the deep atmosphere and
+    peak wind speed both get \emph{worse}, not better (the column model's own "diffusion
+    fixes a cold-biased deep atmosphere" finding doesn't transfer once real dynamical heat
+    transport is already warming that region on its own). \textbf{Not recommended for
+    production runs} until the vertical-grid mismatch is actually fixed.
+  \item \textbf{Spectral filter}: two crashes, then a correctly-hardened attempt that
+    completed all 25,000 days. Modest improvement (RMS vs.\ Isca 11.09K$\to$10.69K),
+    concentrated in the upper atmosphere -- the deep-atmosphere bias (most of the RMS
+    mass) is unchanged. \textbf{Not the primary driver of the gap.}
+  \item \textbf{Still open}: the vertical-grid mismatch -- now the leading lead, since
+    diffusion and the filter both point at vertical structure, not horizontal truncation;
+    the Isca-side resolution-dependent-damping run (in progress); dry convection's
+    CIN$>$CAPE veto; the \texttt{matrix\_invert.f90} smoke-test crash (unrelated).
+\end{itemize}
+\end{frame}
+
+\section{gfortran vs.\ Intel investigation}
+
+\begin{frame}{Motivation: CI needs gfortran, but this configuration crashes under it}
+\begin{itemize}
+  \item Isca CI can only realistically run gfortran (no Intel license/availability in CI).
+  \item The matched-config verification (previous section) showed gfortran fails to reproduce
+    Isca's own giant-planet grey-radiation runs, while Intel doesn't.
+  \item \textbf{Question}: is this a real numerical bug, and can this test case ever be trusted
+    under gfortran?
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Problem 1: a real gfortran-specific numerical divergence}
+\begin{columns}
+\column{0.55\textwidth}
+\includegraphics[width=\textwidth]{gi_level_profile_divergence.png}
+\column{0.45\textwidth}
+\begin{itemize}
+  \item Concentrated in the deepest/most optically-thick layers, visible from day 1.
+  \item Structurally explained: the alternative Pad\'e-style LW integration method
+    (\texttt{do\_normal\_integration\_method=False}) doesn't damp upstream floating-point
+    noise at large optical depth the way the exact method does.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Problem 2: a separate, unrelated, compiler-independent bug}
+\begin{itemize}
+  \item Found while testing whether a config \emph{without} the Pad\'e method also fails.
+  \item It does -- identically on both compilers, \texttt{delta\_x} deallocate-unallocated --
+    nothing to do with numerics.
+  \item \texttt{spectral\_dynamics.F90} deallocates \texttt{delta\_x}/\texttt{delta\_y}/
+    \texttt{wts\_lat} unconditionally, but only allocates them when CFL diagnostics are actually
+    registered.
+  \item \textbf{Fixed and verified on both toolchains.}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{gfortran/Intel: status and next steps}
+\begin{itemize}
+  \item \textbf{Fixed, verified, not yet landed}: the \texttt{delta\_x} bug -- real,
+    compiler-independent, still only in a disposable worktree.
+  \item \textbf{Understood, not fixed}: the del\_flux divergence mechanism (Pad\'e integration's
+    poor damping at large optical depth) -- switching integration methods has its own known
+    accuracy tradeoffs at large optical depth; not yet decided how to proceed.
+  \item Motivated the timestep-sensitivity investigation (next section): is this a shared
+    numerical margin, or something more specific to gfortran?
+\end{itemize}
+\end{frame}
+
+\section{Timestep-sensitivity investigation}
+
+\begin{frame}{Is this a "knife edge", or a gfortran-specific bug?}
+\begin{itemize}
+  \item Stephen's proposed test: vary \texttt{dt\_atmos} alone, both toolchains, at T42 (the
+    resolution Isca's real CI \texttt{trip\_test} machinery actually uses).
+  \item If gfortran becomes much more stable at a smaller timestep, and Intel eventually fails
+    too at a large enough one, that supports a shared stability margin.
+  \item Crash-day sweep alone: \textbf{looked like a clean knife edge} -- \texttt{dt=900}: both
+    stable to 200 days; \texttt{dt=1800} (default): gfortran fails day 76, Intel clean to 950;
+    \texttt{dt=3600}: both fail day 1.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{But the fields tell a different story: not agreement, a systematic bias}
+\centering
+\includegraphics[width=0.75\textwidth,height=0.62\textheight,keepaspectratio]{ts_t42_dt900_ke_trajectory.png}
+\raggedright
+\begin{itemize}
+  \item At the "stabilizing" \texttt{dt=900}: neither toolchain crashes over 200 days --
+    but gfortran develops real circulation (KE $\sim$270x growth, winds to $\sim$29 m/s) while
+    Intel stays almost quiescent throughout.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Revised interpretation: not a knife edge, a systematic bias}
+\begin{itemize}
+  \item Checking the baseline \texttt{dt=1800} trajectories: the asymmetry predates the timestep
+    experiment entirely.
+  \item Intel's spin-up rate is essentially \textbf{timestep-independent} (nearly identical KE at
+    day $\sim$200 whether \texttt{dt=900} or \texttt{1800}).
+  \item gfortran's growth is actually \emph{faster} at the smaller timestep than its own
+    \texttt{dt=1800} trajectory would predict.
+  \item \textbf{Not a shared chaotic-instability threshold} -- gfortran carries a systematic
+    excess-energy/under-damping bias Intel doesn't share. A smaller timestep buys more days
+    before crash, not physical agreement.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{A second real, compiler-independent bug, found the same way}
+\begin{itemize}
+  \item Poisoned uninitialized-variable debug build (\texttt{-finit-real=snan
+    -ffpe-trap=invalid}) -- caught a runaway array-index loop consuming 74GB+ per MPI rank
+    before an OOM kill.
+  \item \texttt{vert\_advection.F90}'s Courant-number$>$1 safety-exit check had the wrong
+    directional condition (\texttt{kk==ks} instead of \texttt{kk==ke}) in the incrementing
+    branch -- dormant until winds are already unphysical, then walks off the array.
+  \item \textbf{Fixed and verified}: converts confusing raw \texttt{SIGSEGV}s into Isca's own
+    clean, informative \texttt{FATAL} error -- real and valuable, but a secondary/downstream bug,
+    not the root cause of the divergence itself.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Does this hold at T213 too? A genuinely different result}
+\centering
+\includegraphics[width=0.85\textwidth,height=0.5\textheight,keepaspectratio]{ts_t213_dt900_ke_trajectory.png}
+\raggedright
+\begin{itemize}
+  \item Same test at the giant-planet test case's own native resolution (T213, 1024$\times$320).
+  \item \textbf{No detectable divergence over 30 days} -- bit-identical to float32 precision
+    (max wind difference $\sim$6e-8 m/s, machine epsilon).
+  \item \textbf{Not a clean refutation}: this project's own earlier work found gfortran's T213
+    failure at \texttt{dt=1800} happens around day $\sim$900 -- over 10x later than T42's day
+    76 -- so 30 days is likely just too short a window at this resolution, not evidence the
+    mechanism is T42-specific.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Timestep-sensitivity: status and next steps}
+\begin{itemize}
+  \item \textbf{Root cause still open}: leading remaining hypothesis is differing summation
+    order between \texttt{libgfortran} and Intel's math libraries in the spectral transforms --
+    both IEEE-754-legal, not controllable by a compiler flag, would need custom instrumentation
+    to test directly.
+  \item \textbf{Ruled out} (four hypotheses): memory corruption, FMA contraction, full
+    \texttt{-ffast-math}, and the \texttt{vert\_advection} bug as root cause.
+  \item \textbf{Practical implication for CI}: a smaller timestep is not a fix -- it delays
+    failure without making gfortran a reliable stand-in for Intel's (or the archived poster
+    data's) actual physical behaviour.
+\end{itemize}
+\end{frame}
+
+\section{Status and next steps}
+
+\begin{frame}{Where things stand}
+\begin{itemize}
+  \item \textbf{Solid, validated}: \texttt{dinosaur}'s dynamical core against Isca and Lian \&
+    Showman (2008) directly for robustly-forced regimes (mode B); the archived poster data's
+    trustworthiness; two real, compiler-independent Isca bugs found and fixed
+    (\texttt{delta\_x}, \texttt{vert\_advection.F90}).
+  \item \textbf{Open, standing puzzles}: mode C's eddy-activity gap -- the low top fixes the
+    1-bar structure and delays/shrinks the instability, but both model tops eventually
+    destabilize over 1000 days where Isca doesn't, so the root dynamical difference persists;
+    the grey-radiation $\sim$8-9K dinosaur/Isca warm bias; the gfortran-specific excess-energy
+    bias's root cause; whether it generalizes to T213 -- 30 days shows no sign of it there, but
+    T213's own much later ($\sim$day 900) failure point means that's not yet a real test.
+  \item \textbf{Ruled out}: four numerical hypotheses for the gfortran divergence (memory
+    corruption, FMA, fast-math, vert\_advection-as-root-cause); a simple shared-stability-margin
+    ("knife edge") explanation for the gfortran/Intel gap.
+  \item \textbf{Practical takeaway}: \texttt{dinosaur} is trustworthy for the actual science
+    target (robustly-forced/unstable regimes) and offers a real GPU speed advantage -- but
+    several concrete, now well-characterized gaps remain before treating it as a drop-in Isca
+    replacement everywhere.
+\end{itemize}
+\end{frame}
+
+\end{document}
