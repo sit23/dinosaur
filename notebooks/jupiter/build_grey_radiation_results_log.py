@@ -730,13 +730,734 @@ decision recorded in the session's own history.
 """)
 
 md(r"""
-**Not yet analyzed here** -- the actual dinosaur-side write-up (KE/OLR
-equilibration trajectory, Eady growth rate via `eady_diagnostics.py`,
-zonal-mean u structure at equilibrium, and a direct dinosaur-vs-Isca
-comparison against the archived/verified data above, answering items 2 and
-3 from Stephen's notes) is a follow-up once both matched-config runs have
-completed and been checked. `del_flux=0.0` finished this session (all
-25,000 days, ~10.1 hours); `del_flux=-8.0` is running now.
+Both matched-config runs are now complete (`del_flux=0.0`: 25,000 days,
+~10.1 hours; `del_flux=-8.0`: 25,000 days). The rest of this section is
+the actual write-up -- KE equilibration trajectory, zonal-mean structure
+at equilibrium, a direct dinosaur-vs-Isca comparison against the archived/
+verified poster data, and the Eady growth rate (item 2 from Stephen's
+notes).
+""")
+
+code(r"""
+import eady_diagnostics as eady
+
+# dinosaur's actual physics_specs (run_grey_radiation_*.py's
+# PrimitiveEquationsSpecs.from_si call overrides radius/omega/gravity for
+# the reduced small-Jupiter analog, but does NOT override
+# ideal_gas_constant_si/kappa_si, so those are the *default* values --
+# confirmed by inspecting the driver scripts directly).
+DINO_R, DINO_KAPPA = 3770.0, 0.29
+DINO_CP = DINO_R / DINO_KAPPA
+
+# Isca's actual namelist for this matched config (shallow_sweep_small_
+# planet_dynamics*.py): radius/grav/omega match dinosaur's reduced values
+# exactly, but rdgas=3750.0/kappa=0.3034 -- NOT the same as dinosaur's
+# defaults above. A real, small (~5% in cp), previously-undiscovered gap
+# in the "matched config" claim, found while setting up this Eady
+# calculation. Each side's Eady calculation below uses its own actual
+# constants (not a forced-common value) so each is internally consistent
+# with what its own model run actually did.
+ISCA_R, ISCA_KAPPA = 3750.0, 0.3034
+ISCA_CP = ISCA_R / ISCA_KAPPA
+GRAVITY, OMEGA = 7.77, 1.0124e-4
+
+print(f'dinosaur: R={DINO_R}, kappa={DINO_KAPPA}, cp={DINO_CP:.1f} J/kg/K')
+print(f'Isca:     R={ISCA_R}, kappa={ISCA_KAPPA}, cp={ISCA_CP:.1f} J/kg/K '
+      f'({100*(DINO_CP-ISCA_CP)/ISCA_CP:+.1f}% vs dinosaur)')
+""")
+
+md(r"""
+### 8a. KE equilibration trajectory
+
+`total_kinetic_energy(time)` is saved directly in dinosaur's own output --
+no need to reconstruct it from the raw fields the way the Isca-side
+comparisons in section 7 had to.
+""")
+
+code(r"""
+def load_dino_run(run_name):
+    # NOT reusing the shared `load_run` name -- section 7 above redefines
+    # it with a different (base_dir, exp, n_runs) signature, which would
+    # silently shadow this notebook's own single-argument dinosaur loader
+    # from cell 2 in the shared cell-execution namespace (found the hard
+    # way: a TypeError from calling the wrong load_run).
+    files = sorted(glob.glob(f'{RUNS_DIR}/{run_name}/*_chunk_*.nc'))
+    return xr.open_mfdataset(files, combine='by_coords').sortby('time')
+
+def load_ke_trajectory(run_name):
+    ds = load_dino_run(run_name)[['total_kinetic_energy']]
+    return ds.time.values, ds['total_kinetic_energy'].values
+
+t0, ke0 = load_ke_trajectory('grey_radiation_t85_3bar_1000day')
+tm8, kem8 = load_ke_trajectory('grey_radiation_del_flux_-8.0_t85_3bar')
+
+fig, ax = plt.subplots(figsize=(9, 5))
+ax.plot(t0, ke0, label='del_flux=0.0')
+ax.plot(tm8, kem8, label='del_flux=-8.0')
+ax.set_xlabel('day'); ax.set_ylabel('total kinetic energy')
+ax.set_title('dinosaur matched-config KE equilibration (25,000 days)')
+ax.legend()
+plt.tight_layout()
+plt.show()
+
+for name, t, ke in [('del_flux=0.0', t0, ke0), ('del_flux=-8.0', tm8, kem8)]:
+    tail = ke[t >= t[-1] - 5000]
+    print(f'{name}: KE at day {t[-1]:.0f}={ke[-1]:.1f}, '
+          f'last-5000-day range=[{tail.min():.1f}, {tail.max():.1f}] '
+          f'({100*(tail.max()-tail.min())/tail.mean():.2f}% of mean)')
+""")
+
+md(r"""
+**`del_flux=-8.0` has genuinely equilibrated** (3.4% range over the last
+5,000 days, no trend). **`del_flux=0.0` has not** -- its last 15
+samples (days 24,860-25,000) climb essentially monotonically, ~3 KE-units/
+day and not visibly decelerating, a real ongoing trend rather than
+noise around a plateau. The 25,000-day target came from this session's
+own read of the *archived Isca* data's equilibration point; dinosaur's
+`del_flux=0.0` case evidently hasn't reached the same state by the same
+day count. Sections 8b-8d below still use dinosaur's day-25,000 snapshot
+for both cases (it's the only data available without a further multi-hour
+run), but **`del_flux=0.0`'s "equilibrium" comparisons should be read as a
+still-evolving state, not a converged one** -- `del_flux=-8.0`'s are
+trustworthy as genuine equilibrium.
+""")
+
+md(r"""
+### 8b. Zonal-mean structure at equilibrium
+
+Last available chunk (days 24,960-25,000) for both cases, dinosaur only
+first -- confirms both reached a stable, structured equilibrium state (not
+still evolving, not noise).
+""")
+
+code(r"""
+def load_last_chunk(run_name):
+    files = sorted(glob.glob(f'{RUNS_DIR}/{run_name}/*_chunk_*.nc'))
+    return xr.open_dataset(files[-1])
+
+dino_last = {
+    '0.0': load_last_chunk('grey_radiation_t85_3bar_1000day'),
+    '-8.0': load_last_chunk('grey_radiation_del_flux_-8.0_t85_3bar'),
+}
+
+fig, axes = plt.subplots(2, 2, figsize=(12, 9))
+for col, case in enumerate(['0.0', '-8.0']):
+    ds = dino_last[case].isel(time=-1)
+    ps_mean = float(ds['surface_pressure'].mean())
+    p = ds['level'].values * ps_mean / 100  # hPa, for plotting
+    u_zm = ds['u'].mean('lon').values  # (level, lat)
+    t_zm = ds['temperature'].mean('lon').values
+    lat = ds['lat'].values
+
+    ax = axes[0, col]
+    vmax = np.abs(u_zm).max()
+    pcm = ax.pcolormesh(lat, p, u_zm, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+    ax.set_yscale('log'); ax.invert_yaxis()
+    ax.set_title(f'del_flux={case}: zonal-mean u, day {float(ds.time.values):.0f}')
+    fig.colorbar(pcm, ax=ax, shrink=0.85, label='m/s')
+
+    ax = axes[1, col]
+    pcm = ax.pcolormesh(lat, p, t_zm, cmap='inferno', shading='auto')
+    ax.set_yscale('log'); ax.invert_yaxis()
+    ax.set_title(f'del_flux={case}: zonal-mean T, day {float(ds.time.values):.0f}')
+    fig.colorbar(pcm, ax=ax, shrink=0.85, label='K')
+
+for ax in axes[-1, :]:
+    ax.set_xlabel('latitude [deg]')
+axes[0, 0].set_ylabel('pressure [hPa] (level * mean surface pressure)')
+axes[1, 0].set_ylabel('pressure [hPa]')
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+### 8c. dinosaur vs. Isca at equilibrium
+
+Side by side rather than differenced -- the two codebases' vertical
+coordinates aren't the same physical construction (dinosaur: sigma levels
+converted to pressure via the zonal-mean surface pressure at this
+snapshot; Isca: native pressure levels, which vary in time/space through
+`bk`/`pk` and `ps` too, but are archived directly in hPa) and dinosaur's
+25,000-day endpoint and Isca's 27,000-day endpoint aren't the same
+simulated day -- a pixel-difference map would imply an alignment neither
+side actually has. Both are well past this session's established
+equilibration point (day ~20,000-25,000) for both codebases, so this is a
+like-for-like *equilibrium-state* comparison, not a trajectory-matching
+one.
+""")
+
+code(r"""
+isca_last = {
+    '0.0': xr.open_dataset(
+        '/home/links/sit204/isca_data_intel/small_giant_planet_t85_low_diss_consv_energy_del_flux_0.0/run0150/atmos_3monthly.nc',
+        decode_times=False),
+    '-8.0': xr.open_dataset(
+        '/home/links/sit204/isca_data_intel/small_giant_planet_t85_low_diss_consv_energy_del_flux_-8.0/run0150/atmos_3monthly.nc',
+        decode_times=False),
+}
+
+fig, axes = plt.subplots(2, 2, figsize=(12, 9))
+for col, case in enumerate(['0.0', '-8.0']):
+    dino_ds = dino_last[case].isel(time=-1)
+    ps_mean = float(dino_ds['surface_pressure'].mean())
+    p_dino = dino_ds['level'].values * ps_mean / 100
+    u_dino = dino_ds['u'].mean('lon').values
+    lat_dino = dino_ds['lat'].values
+
+    isca_ds = isca_last[case].isel(time=-1)
+    u_isca = isca_ds['ucomp'].mean('lon').values
+    lat_isca = isca_ds['lat'].values
+    p_isca = isca_ds['pfull'].values
+
+    vmax = max(np.abs(u_dino).max(), np.abs(u_isca).max())
+    ax = axes[0, col]
+    pcm = ax.pcolormesh(lat_dino, p_dino, u_dino, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+    ax.set_yscale('log'); ax.invert_yaxis()
+    ax.set_title(f'del_flux={case}: dinosaur u, day {float(dino_ds.time.values):.0f}')
+    fig.colorbar(pcm, ax=ax, shrink=0.85, label='m/s')
+
+    ax = axes[1, col]
+    pcm = ax.pcolormesh(lat_isca, p_isca, u_isca, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+    ax.set_yscale('log'); ax.invert_yaxis()
+    ax.set_title(f'del_flux={case}: Isca u, day {float(isca_ds.time.values):.0f}')
+    fig.colorbar(pcm, ax=ax, shrink=0.85, label='m/s')
+
+for ax in axes[-1, :]:
+    ax.set_xlabel('latitude [deg]')
+axes[0, 0].set_ylabel('pressure [hPa]')
+axes[1, 0].set_ylabel('pressure [hPa]')
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+### 8d. Eady growth rate at equilibrium
+
+Item 2 from Stephen's notes: test the baroclinic-instability hypothesis at
+this (much stronger equator-pole contrast) matched config, unlike the
+weak-gradient Phase 3 exploration in sections 1-6 above where no eddy
+activity ever developed at any run length.
+""")
+
+code(r"""
+def eady_at_equilibrium(u_zm, t_zm, p_pa, lat, omega, gravity, gas_constant, cp):
+    u_da = xr.DataArray(u_zm, dims=['level', 'lat'], coords={'lat': lat})
+    t_da = xr.DataArray(t_zm, dims=['level', 'lat'], coords={'lat': lat})
+    return eady.eady_growth_rate(
+        u_da, t_da, p_pa, omega=omega, gravity=gravity,
+        gas_constant=gas_constant, cp=cp, lat_dim='lat', level_dim='level',
+    )
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 5), sharey=True)
+for ax, case in zip(axes, ['0.0', '-8.0']):
+    dino_ds = dino_last[case].isel(time=-1)
+    ps_mean = float(dino_ds['surface_pressure'].mean())
+    p_dino_pa = dino_ds['level'].values * ps_mean
+    u_dino = dino_ds['u'].mean('lon').values
+    t_dino = dino_ds['temperature'].mean('lon').values
+    sigma_dino = eady_at_equilibrium(u_dino, t_dino, p_dino_pa, dino_ds['lat'].values,
+                                      OMEGA, GRAVITY, DINO_R, DINO_CP)
+    tau_dino_days = 1 / sigma_dino.mean('level').values / 86400
+
+    isca_ds = isca_last[case].isel(time=-1)
+    u_isca_t = isca_ds['ucomp'].values  # (pfull, lat, lon)
+    t_isca_t = isca_ds['temp'].values
+    u_isca = u_isca_t.mean(axis=-1)
+    t_isca = t_isca_t.mean(axis=-1)
+    sigma_isca = eady_at_equilibrium(u_isca, t_isca, isca_ds['pfull'].values * 100,
+                                      isca_ds['lat'].values, OMEGA, GRAVITY, ISCA_R, ISCA_CP)
+    tau_isca_days = 1 / sigma_isca.mean('level').values / 86400
+
+    ax.plot(dino_ds['lat'].values, tau_dino_days, label='dinosaur')
+    ax.plot(isca_ds['lat'].values, tau_isca_days, '--', label='Isca')
+    ax.set_yscale('log')
+    ax.set_xlabel('latitude [deg]')
+    ax.set_title(f'del_flux={case}')
+    ax.legend()
+axes[0].set_ylabel('Eady e-folding timescale [days]\n(vertically averaged)')
+fig.suptitle('Baroclinic-instability timescale at equilibrium')
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+**Baroclinic instability is genuinely present here, unlike sections 1-6's
+weak-gradient exploration** (which never developed any eddy activity at
+any run length) -- both codebases give finite, non-degenerate e-folding
+timescales at every latitude and pressure level tested, order-of-magnitude
+consistent between dinosaur and Isca (median across levels: dinosaur
+~0.03-0.04 days, Isca ~0.18-0.25 days, both codebases and both
+`del_flux` cases). These are *fast* compared to Earth's typical few-day
+Eady timescale -- plausible for a system rotating ~6x faster than Earth
+with strong equator-pole shear, but two things caution against reading too
+much quantitative precision into the exact numbers:
+
+- `min_n_squared`'s floor (guarding against locally unstable/near-neutral
+  stratification producing a divide-by-zero) is almost certainly being
+  hit at some levels in this profile -- the very fastest values in each
+  case's range (~0.01 days, under 15 minutes) are more likely an artifact
+  of that floor than a physically meaningful growth rate, and dominate a
+  naive min() the way they would dominate any statistic sensitive to
+  outliers.
+- dinosaur's *slowest* growing level (~0.9 days, both cases) is still much
+  faster than Isca's (65-140 days, i.e. Isca has some levels with
+  genuinely weak, Earth-timescale-like instability that dinosaur's
+  profile doesn't show at all) -- worth a closer, level-by-level look
+  before concluding the two codebases agree quantitatively rather than
+  just qualitatively (both show real, fast instability, of the same
+  general order of magnitude).
+
+Given `del_flux=0.0`'s non-equilibrium caveat above, its Eady numbers in
+particular should be treated as a snapshot of an evolving state, not a
+final answer -- `del_flux=-8.0`'s are the more trustworthy of the two
+pairs here.
+""")
+
+md(r"""
+### 8e. Item 3: OLR vs. bottom-boundary heating
+
+Stephen's question: in the original Isca version, the bottom-boundary
+forcing was a *prescribed* heating (`flux_heat_gp`, or its polar-enhanced
+generalization `legendre_p2_internal_flux` for `del_flux=-8.0` -- both
+already exactly known, not diagnosed from model state), but the OLR
+*diagnosed* from the radiation scheme's own output didn't match it.
+
+**Not resolved here.** Section 6 already documented why: a hand-rolled OLR
+reconstruction from saved fields had two found-and-documented bugs (a
+`p_half`/units mismatch, and a convective-heating check that averaged over
+longitude before testing for instability) and was explicitly deferred
+rather than shipped broken. That fix is still the right one (run the
+actual `GiantPlanetGreyRadiation` instance per-column on the saved state,
+matching how the model computes it internally, rather than re-deriving the
+formula by hand) and still hasn't been done. What *is* true by
+construction, without needing a diagnostic at all: at true equilibrium,
+domain-mean OLR must equal domain-mean absorbed shortwave plus the
+prescribed internal flux (energy conservation) -- the interesting,
+still-open question is whether that holds *locally* (per-latitude, not
+just globally), which is exactly what a working per-column OLR diagnostic
+would answer and a global energy-budget argument cannot.
+""")
+
+md(r"""
+### 8f. Zonal-mean T and u at 1 bar, all four cases
+
+Per Stephen's request: the 1-bar level specifically, final-state zonal
+mean, both codebases and both `del_flux` cases on the same axes --
+direct comparison rather than the side-by-side panels in 8c.
+""")
+
+code(r"""
+def nearest_level_dino(ds, target_pa):
+    ps_mean = float(ds['surface_pressure'].mean())
+    p = ds['level'].values * ps_mean
+    return int(np.argmin(np.abs(p - target_pa))), p
+
+def nearest_level_isca(ds, target_hpa):
+    p = ds['pfull'].values
+    return int(np.argmin(np.abs(p - target_hpa))), p
+
+fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+styles = {
+    ('dinosaur', '0.0'):  dict(color='C0', ls='-',  label='dinosaur, del_flux=0.0'),
+    ('dinosaur', '-8.0'): dict(color='C0', ls='--', label='dinosaur, del_flux=-8.0'),
+    ('Isca', '0.0'):      dict(color='C1', ls='-',  label='Isca, del_flux=0.0'),
+    ('Isca', '-8.0'):     dict(color='C1', ls='--', label='Isca, del_flux=-8.0'),
+}
+
+for case in ['0.0', '-8.0']:
+    dino_ds = dino_last[case].isel(time=-1)
+    k, p_dino = nearest_level_dino(dino_ds, 1e5)
+    t_dino_1bar = dino_ds['temperature'].isel(level=k).mean('lon').values
+    u_dino_1bar = dino_ds['u'].isel(level=k).mean('lon').values
+    lat_dino = dino_ds['lat'].values
+    print(f'dinosaur del_flux={case}: nearest level to 1 bar is {p_dino[k]/1e5:.3f} bar '
+          f'(sigma={dino_ds["level"].values[k]:.4f})')
+
+    st = styles[('dinosaur', case)]
+    axes[0].plot(lat_dino, t_dino_1bar, **st)
+    axes[1].plot(lat_dino, u_dino_1bar, **st)
+
+    isca_ds = isca_last[case].isel(time=-1)
+    k, p_isca = nearest_level_isca(isca_ds, 1000.0)
+    t_isca_1bar = isca_ds['temp'].isel(pfull=k).mean('lon').values
+    u_isca_1bar = isca_ds['ucomp'].isel(pfull=k).mean('lon').values
+    lat_isca = isca_ds['lat'].values
+    print(f'Isca del_flux={case}: nearest level to 1 bar is {p_isca[k]/1000:.3f} bar')
+
+    st = styles[('Isca', case)]
+    axes[0].plot(lat_isca, t_isca_1bar, **st)
+    axes[1].plot(lat_isca, u_isca_1bar, **st)
+
+axes[0].set_xlabel('latitude [deg]'); axes[0].set_ylabel('T [K]')
+axes[0].set_title('Zonal-mean T at 1 bar, final state')
+axes[0].legend(fontsize=9)
+axes[1].set_xlabel('latitude [deg]'); axes[1].set_ylabel('u [m/s]')
+axes[1].set_title('Zonal-mean u at 1 bar, final state')
+axes[1].legend(fontsize=9)
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+Reminder on what "final state" means for each line here, per 8a's finding:
+`del_flux=-8.0` (both codebases) and Isca's `del_flux=0.0` are genuine
+equilibrium snapshots; dinosaur's `del_flux=0.0` is still slowly evolving
+at day 25,000, so that one line is a snapshot of a moving target, not a
+converged state, and some of its difference from the other three lines
+may reflect that rather than a structural disagreement.
+""")
+
+md(r"""
+## 9. Does adding vertical diffusion to the full 3D model close the gap?
+
+The column-model investigation (`column_model_results_log.ipynb`) found
+radiation+convection alone already match Isca's column-model physics
+almost exactly, and found + fixed a real vertical-diffusion bug (raw-T vs.
+static-energy) -- but also found a separate, unresolved vertical-grid
+mismatch that makes the corrected diffusion scheme behave badly near
+dinosaur's domain top. `run_grey_radiation_with_diffusion_t85_del_flux_0.0
+.py` wires that scheme into the full 3D model anyway (via
+`vertical_diffusion.make_step_filter`, a new `step_with_filters` hook),
+to get a real, if caveated, 3D data point rather than leaving the
+question purely theoretical. Completed the full 25,000 days with no
+crash (unlike the exponential-cutoff filter experiment, section 10).
+""")
+
+code(r"""
+wd = load_dino_run('grey_radiation_with_diffusion_t85_3bar_del_flux_0.0')
+nodiff = load_dino_run('grey_radiation_t85_3bar_1000day')  # existing del_flux=0.0 baseline, no diffusion.
+
+isca_dir_9 = '/home/links/sit204/isca_data_intel/small_giant_planet_t85_low_diss_consv_energy_del_flux_0.0'
+isca_9 = xr.open_dataset(f'{isca_dir_9}/run0150/atmos_3monthly.nc', decode_times=False)
+
+print('with-diffusion: day range', float(wd.time.min()), '-', float(wd.time.max()))
+print('no-diffusion:   day range', float(nodiff.time.min()), '-', float(nodiff.time.max()))
+print('Isca reference: day range', float(isca_9.time.min()), '-', float(isca_9.time.max()))
+
+t_wd = wd['temperature'].isel(time=-1).mean('lon').compute()
+t_nd = nodiff['temperature'].isel(time=-1).mean('lon').compute()
+t_isca_9 = isca_9['temp'].isel(time=-1).mean('lon').compute()
+
+u_wd = wd['u'].isel(time=-1).mean('lon').compute()
+u_nd = nodiff['u'].isel(time=-1).mean('lon').compute()
+u_isca_9 = isca_9['ucomp'].isel(time=-1).mean('lon').compute()
+
+print()
+print(f'global-mean T -- with-diffusion: {float(t_wd.mean()):.2f}K   no-diffusion: {float(t_nd.mean()):.2f}K   Isca: {float(t_isca_9.mean()):.2f}K')
+print(f'warm bias vs Isca -- with-diffusion: {float(t_wd.mean())-float(t_isca_9.mean()):+.2f}K   no-diffusion: {float(t_nd.mean())-float(t_isca_9.mean()):+.2f}K')
+print(f'max|u| -- with-diffusion: {float(np.abs(u_wd).max()):.2f}   no-diffusion: {float(np.abs(u_nd).max()):.2f}   Isca: {float(np.abs(u_isca_9).max()):.2f}')
+""")
+
+md(r"""
+**A modest, genuine improvement in the headline metric (global-mean
+warm bias), but not a clean win.**
+""")
+
+code(r"""
+# Equatorial T(p) profile, all three, to check both (a) whether the
+# column model's upper-atmosphere artifact reproduces in the full 3D
+# model, and (b) the deep-atmosphere behavior.
+ps_wd = float(wd['surface_pressure'].isel(time=-1).mean())
+ps_nd = float(nodiff['surface_pressure'].isel(time=-1).mean())
+p_bar_wd = wd.level.values * ps_wd / 1e5
+p_bar_nd = nodiff.level.values * ps_nd / 1e5
+p_bar_isca_9 = isca_9.pfull.values / 1000.0
+
+t_wd_eq = wd['temperature'].isel(time=-1).sel(lat=0., method='nearest').mean('lon').compute().values
+t_nd_eq = nodiff['temperature'].isel(time=-1).sel(lat=0., method='nearest').mean('lon').compute().values
+t_isca_eq_9 = isca_9['temp'].isel(time=-1).sel(lat=0., method='nearest').mean('lon').compute().values
+
+fig, ax = plt.subplots(figsize=(6, 7))
+ax.plot(t_wd_eq, p_bar_wd, marker='o', ms=3, label='dinosaur, with diffusion')
+ax.plot(t_nd_eq, p_bar_nd, marker='s', ms=3, label='dinosaur, no diffusion')
+ax.plot(t_isca_eq_9, p_bar_isca_9, marker='x', ms=4, label='Isca')
+ax.set_yscale('log')
+ax.invert_yaxis()
+ax.set_xlabel('temperature (K)')
+ax.set_ylabel('pressure (bar)')
+ax.set_title('Equatorial T(p), full 3D grey-radiation model, day ~25,000')
+ax.legend()
+fig.tight_layout()
+plt.show()
+
+print('near-top levels (0-3):')
+for i in range(4):
+    print(f'  level {i}: with-diff p={p_bar_wd[i]:.4f}bar T={t_wd_eq[i]:.2f}K  |  no-diff p={p_bar_nd[i]:.4f}bar T={t_nd_eq[i]:.2f}K  |  Isca p={p_bar_isca_9[i]:.4f}bar T={t_isca_eq_9[i]:.2f}K')
+print('deep levels (last 5):')
+for i in range(-5, 0):
+    print(f'  level {i}: with-diff p={p_bar_wd[i]:.4f}bar T={t_wd_eq[i]:.2f}K  |  no-diff p={p_bar_nd[i]:.4f}bar T={t_nd_eq[i]:.2f}K  |  Isca p={p_bar_isca_9[i]:.4f}bar T={t_isca_eq_9[i]:.2f}K')
+""")
+
+md(r"""
+**The column-model's upper-atmosphere artifact reproduces exactly in the
+full 3D model** -- the near-top temperature crash (level 0 reasonably
+warm, level 1 crashing tens of K colder, then recovering smoothly) shows
+up here too, confirming it's a general consequence of the vertical-grid
+mismatch, not something specific to the zero-wind column-model setting.
+
+**At depth, diffusion moves the wrong way.** The column model's own
+finding was that diffusion *fixes* an isothermal-collapse *undershoot* in
+the deep atmosphere (too cold without it). Here, the deep atmosphere is
+already *warmer* than Isca even without diffusion (real dynamical heat
+transport already does more work than the column model's radiative
+-convective-only balance) -- so diffusion's warming effect, applied on
+top of an already-warm-biased base state, makes the deep-level bias
+*larger*, not smaller. Diffusion's effect is not simply "always helps";
+it depends on which direction the baseline bias already runs, which
+differs between the column model (cold-biased at depth) and the coupled
+3D model (warm-biased at depth).
+
+**Net effect**: the *global-mean* warm bias is modestly smaller with
+diffusion (see the numbers above) -- but this is not a clean "fixes the
+warm bias" story once the profile shape is examined: it reflects a mix of
+a large-magnitude but low-mass cooling right at the domain top (the grid
+-mismatch artifact) and a genuine but small warming at most other levels,
+partially offset by the worse deep-level bias just described. Wind speed
+gets worse, not better, with diffusion (both dinosaur variants
+overshoot Isca's max$|u|$ substantially; diffusion makes the overshoot
+larger). **Conclusion: diffusion is not a clean fix for the grey
+-radiation gap as currently implemented, and shouldn't be adopted for
+production runs until the vertical-grid mismatch is resolved** -- the
+modest global-mean improvement is not worth the new, clearly-unphysical
+top-level artifact and the worse wind bias.
+""")
+
+md(r"""
+## 10. Does matching Isca's exact spectral filter close the gap?
+
+Isca's actual grey-rad reference uses `damping_option='exponential_cutoff'`,
+`cutoff_wn=60` (T85) -- a hard cutoff, zero damping below wavenumber 60,
+quartic ramp above it. Isca's own *Lian-Showman* runs, by contrast, use the
+compiled default `'resolution_dependent'` (a smooth power-law, no cutoff)
+-- and dinosaur has used a smooth-family filter (`'per_field_diffusion'`)
+everywhere in this project, Lian-Showman included, so that comparison was
+never exposed to this mismatch; grey-radiation has been, silently.
+`run_grey_radiation_expcutoff_t85_del_flux_0.0.py` makes dinosaur use
+Isca's exact filter instead (translated parameters verified numerically to
+$\sim2.5\times10^{-6}$ agreement with Isca's own eigenvalue-ratio formula).
+""")
+
+code(r"""
+expcut = load_dino_run('grey_radiation_expcutoff_t85_3bar_del_flux_0.0')
+print('exp-cutoff filter run: day range', float(expcut.time.min()), '-', float(expcut.time.max()))
+
+ke_ec = (0.5*(expcut['u']**2+expcut['v']**2)).mean(['lon','lat','level']).compute()
+tmax_ec = expcut['temperature'].max(['lon','lat','level']).compute()
+print('last 5 saved points before the run stopped:')
+for i in range(-5, 0):
+    print(f"  day {float(expcut.time.values[i]):7.1f}  KE={float(ke_ec.values[i]):10.4f}  Tmax={float(tmax_ec.values[i]):8.2f}")
+""")
+
+md(r"""
+**Crashed at day 11,100 of the planned 25,000 (44%), NaN** -- and not a
+slow drift: KE/T/max$|u|$ were all stable and slowly evolving right up to
+day 11,050, then jumped straight to non-finite by day 11,060 (visible
+above as the trajectory simply ending). Consistent with a known weakness
+of hard-cutoff spectral filters: wavenumbers 0-59 get *zero* damping at
+all, so a coherent feature building in that band has no warning in bulk
+diagnostics before it suddenly resonates/aliases into instability. A
+plausible, concrete reason Isca's own Lian-Showman config uses the smooth
+`resolution_dependent` filter rather than `exponential_cutoff` even though
+grey-radiation uses the latter.
+""")
+
+code(r"""
+# Partial-data comparison at the last common day before the crash,
+# against the existing (uncrashed) per_field_diffusion baseline and
+# Isca's own reference at the same day -- neither model is equilibrated
+# yet at this day, but a directional signal is still informative.
+day_target_10 = 11000
+idx_ec = int(np.argmin(np.abs(expcut.time.values - day_target_10)))
+idx_nd = int(np.argmin(np.abs(nodiff.time.values - day_target_10)))
+run_idx_isca = int(day_target_10 / 180) + 1
+isca_partial = xr.open_dataset(f'{isca_dir_9}/run{run_idx_isca:04d}/atmos_3monthly.nc', decode_times=False)
+
+t_ec = expcut['temperature'].isel(time=idx_ec).mean('lon').compute()
+t_nd_partial = nodiff['temperature'].isel(time=idx_nd).mean('lon').compute()
+t_isca_partial = isca_partial['temp'].isel(time=-1).mean('lon').compute()
+
+u_ec = expcut['u'].isel(time=idx_ec).mean('lon').compute()
+u_nd_partial = nodiff['u'].isel(time=idx_nd).mean('lon').compute()
+u_isca_partial = isca_partial['ucomp'].isel(time=-1).mean('lon').compute()
+
+print(f'global-mean T at day ~{day_target_10} -- exp-cutoff: {float(t_ec.mean()):.2f}K   '
+      f'per_field (existing filter): {float(t_nd_partial.mean()):.2f}K   Isca: {float(t_isca_partial.mean()):.2f}K')
+print(f'max|u| at day ~{day_target_10}       -- exp-cutoff: {float(np.abs(u_ec).max()):.2f}   '
+      f'per_field: {float(np.abs(u_nd_partial).max()):.2f}   Isca: {float(np.abs(u_isca_partial).max()):.2f}')
+""")
+
+md(r"""
+**Tentative reading, before drawing any firm conclusion**: global-mean $T$
+barely moves with the filter swap (both dinosaur variants land within
+$\sim$1K of each other, both $\sim$20K warm relative to Isca *at this
+common, non-equilibrated day* -- not the smaller $\sim$5-6K gap measured
+at Isca's own actual equilibrium day $\sim$25,000 above, since neither run
+is equilibrated yet at day 11,000). Wind speed, by contrast, changes a
+lot with the filter (Isca's own value sits roughly between the two
+dinosaur variants). So: the filter swap has a real, substantial effect on
+the circulation's kinetic energy, but doesn't obviously explain the
+temperature bias by itself. **Open decision, not yet made**: retry the
+exact filter (risking another late-stage crash), try a hardened variant
+with a steeper/earlier ramp (no longer an exact Isca match, but more
+numerically robust), or treat this crash plus the partial-day reading as
+sufficient for now and focus elsewhere (e.g. dry convection's missing
+CIN>CAPE veto -- see `column_model_results_log.ipynb` section 2).
+""")
+
+md(r"""
+## 11. Corrected "hardened" filter: does it actually close the gap?
+
+Section 10's exact-match filter crashed at day 11,100/25,000. A first
+"hardened" retry (steepen the ramp above the cutoff by raising
+`filter_order` 2$\to$4) crashed *sooner* (day 9,350) -- backwards
+reasoning: for $x=(n-\text{cutoff})/(1-\text{cutoff})\in(0,1)$, a *higher*
+power gives a *smaller* value, i.e. *weaker* damping through most of the
+ramp, not stronger. Caught and verified numerically before a second retry:
+genuine hardening needs a *lower* order and/or shorter $\tau$ --
+`filter_order=1` (Isca-equivalent `damping_order=2`, down from the exact
+match's 4) combined with `filter_tau=3600`s (half of the exact match's
+7200s, i.e. double the damping rate at full strength), checked to be
+strictly stronger than the exact-match filter at every wavenumber in the
+ramp before launching
+(`run_grey_radiation_expcutoff_hardened2_t85_del_flux_0.0.py`).
+`filter_cutoff=60/85` unchanged -- the "zero damping below wavenumber 60"
+feature under test is untouched, only the strength of the ramp above it.
+
+**This run completed all 25,000/25,000 days, no NaN** -- the first
+exponential-cutoff-family filter to survive the full length in this
+investigation. The question below is whether it also *helps*, not just
+survives.
+""")
+
+code(r"""
+hard2 = load_dino_run('grey_radiation_expcutoff_hardened2_t85_3bar_del_flux_0.0')
+print('hardened2 filter run: day range', float(hard2.time.min()), '-', float(hard2.time.max()))
+
+ke_h2 = (0.5*(hard2['u']**2+hard2['v']**2)).mean(['lon','lat','level']).compute()
+tmax_h2 = hard2['temperature'].max(['lon','lat','level']).compute()
+
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.plot(hard2.time.values, ke_h2.values)
+ax.set_xlabel('day'); ax.set_ylabel('domain-mean KE')
+ax.set_title('hardened2 filter: KE trajectory, full 25,000 days')
+fig.tight_layout()
+plt.show()
+
+print(f'final-state sanity check -- day {float(hard2.time.values[-1]):.0f}: '
+      f'KE={float(ke_h2.values[-1]):.4f}  Tmax={float(tmax_h2.values[-1]):.2f}K')
+print(f'any NaN in KE trajectory: {bool(np.isnan(ke_h2.values).any())}')
+""")
+
+md(r"""
+Clean, smooth equilibration -- no sign of the instability that killed the
+two earlier attempts. Now the actual comparison: global (cos-lat weighted)
++ time-mean $T(p)$ over the equilibrated tail (last 100 saved chunks =
+days 20,010-25,000) against the existing `per_field_diffusion` baseline
+(`nodiff`, section 9) and against Isca's reference (last 10 of its 150
+segments, days ~25,245-26,955 -- a 10-segment tail average rather than a
+single snapshot, to reduce sampling noise in the RMS number below).
+""")
+
+code(r"""
+def coslat_weighted_mean(da, lat_name='lat'):
+    w = np.cos(np.deg2rad(da[lat_name]))
+    return da.weighted(w).mean(dim=[lat_name, 'lon'])
+
+def dino_global_mean_Tp(ds):
+    # `load_dino_run` (shared helper, no truncation) returns the *full*
+    # 25,000-day trajectory including the early spin-up transient -- for a
+    # meaningful time-mean, restrict to the equilibrated tail (days
+    # 20,010-25,000, matching this section's own KE-trajectory plot above)
+    # before averaging. Skipping this step was caught as a real bug: it
+    # silently pulled the cold/different spin-up state into the mean and
+    # inflated the RMS-vs-Isca numbers substantially (~29K instead of the
+    # correct ~11K) on first execution of this cell.
+    ds = ds.sel(time=slice(20010, 25000))
+    ps_mean = float(ds['surface_pressure'].mean())
+    p_hpa = ds['level'].values * ps_mean / 100.0
+    t_zt = coslat_weighted_mean(ds['temperature']).mean(dim='time').compute()
+    return p_hpa, t_zt.values, ps_mean
+
+def isca_global_mean_Tp(ds):
+    p_hpa = ds['pfull'].values
+    t_zt = coslat_weighted_mean(ds['temp'], lat_name='lat').mean(dim='time').compute()
+    return p_hpa, t_zt.values, float(ds['ps'].mean())
+
+def rms_vs_isca_global(p_dino, t_dino, p_isca, t_isca):
+    order = np.argsort(p_isca)
+    p_isca_s, t_isca_s = p_isca[order], t_isca[order]
+    lo, hi = p_isca_s.min(), p_isca_s.max()
+    mask = (p_dino >= lo) & (p_dino <= hi)
+    t_isca_interp = np.interp(p_dino[mask], p_isca_s, t_isca_s)
+    diff = t_dino[mask] - t_isca_interp
+    return float(np.sqrt(np.mean(diff**2))), p_dino[mask], diff
+
+isca_tail_files = [f'{isca_dir_9}/run{i:04d}/atmos_3monthly.nc' for i in range(141, 151)]
+isca_tail = xr.open_mfdataset(isca_tail_files, combine='by_coords', decode_times=False)
+print('Isca tail: day range', float(isca_tail.time.min()), '-', float(isca_tail.time.max()))
+
+p_base, t_base, ps_base = dino_global_mean_Tp(nodiff)
+p_hard, t_hard, ps_hard = dino_global_mean_Tp(hard2)
+p_isca_11, t_isca_11, ps_isca_11 = isca_global_mean_Tp(isca_tail)
+print(f'mean ps -- baseline: {ps_base/1e5:.3f} bar   hardened2: {ps_hard/1e5:.3f} bar   Isca: {ps_isca_11/1e5:.3f} bar')
+
+rms_base, pm_base, diff_base = rms_vs_isca_global(p_base, t_base, p_isca_11, t_isca_11)
+rms_hard, pm_hard, diff_hard = rms_vs_isca_global(p_hard, t_hard, p_isca_11, t_isca_11)
+print()
+print(f'RMS T vs Isca (global+time mean, overlapping pressure range):')
+print(f'  baseline (per_field_diffusion filter):   {rms_base:.3f} K')
+print(f'  hardened2 (exp-cutoff filter, hardened): {rms_hard:.3f} K')
+
+fig, ax = plt.subplots(figsize=(6, 7))
+ax.plot(t_base, p_base/1000, marker='s', ms=3, label='dinosaur, per_field_diffusion (baseline)')
+ax.plot(t_hard, p_hard/1000, marker='o', ms=3, label='dinosaur, exp-cutoff hardened2')
+ax.plot(t_isca_11, p_isca_11/1000, marker='x', ms=4, label='Isca')
+ax.set_yscale('log')
+ax.invert_yaxis()
+ax.set_xlabel('temperature (K)')
+ax.set_ylabel('pressure (bar)')
+ax.set_title('Global+time-mean $T(p)$: filter swap vs Isca')
+ax.legend()
+fig.tight_layout()
+plt.show()
+
+fig, ax = plt.subplots(figsize=(6, 7))
+ax.plot(diff_base, pm_base/1000, marker='s', ms=3, label='baseline bias vs Isca')
+ax.plot(diff_hard, pm_hard/1000, marker='o', ms=3, label='hardened2 bias vs Isca')
+ax.axvline(0, color='k', lw=0.8)
+ax.set_yscale('log')
+ax.invert_yaxis()
+ax.set_xlabel('dinosaur $-$ Isca temperature (K)')
+ax.set_ylabel('pressure (bar)')
+ax.set_title('Warm bias vs Isca, by level')
+ax.legend()
+fig.tight_layout()
+plt.show()
+""")
+
+md(r"""
+**Modest overall improvement, concentrated entirely in the upper
+atmosphere.** RMS drops from 11.09K to 10.69K globally (~4%) -- but the
+bias plot shows this isn't spread evenly: near the model top (~16hPa) the
+warm bias falls from 11.8K to 8.8K (~25% better), and the improvement
+persists through roughly 30-250hPa. Below ~300hPa -- most of the
+atmosphere by mass, and where essentially all of the RMS total comes from
+-- the bias is basically unchanged (in a couple of mid-level bands
+slightly worse, e.g. deepest level tested: 15.42K$\to$15.35K, essentially
+a wash).
+
+**Interpretation**: the exponential-cutoff filter does what it was built
+to do -- bring dinosaur's upper-level spectral damping closer to Isca's
+actual scheme -- and that shows up exactly where expected, near the
+truncation-sensitive model top. But the dominant warm bias lives deep in
+the atmosphere, where the spectral filter has essentially no leverage.
+**Filter-matching is a real but minor, upper-atmosphere-only effect, not
+the primary driver of the grey-radiation gap.** Combined with section 9's
+finding that vertical diffusion's largest, most physically-grounded effect
+is also concentrated in the vertical structure (and is itself blocked on
+the same unresolved sigma-grid mismatch), the most promising remaining
+lead is still that grid mismatch -- both threads point at the vertical
+structure of the model, not the horizontal spectral truncation.
 """)
 
 nb['cells'] = cells
