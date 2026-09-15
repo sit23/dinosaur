@@ -37,11 +37,29 @@ dry_convection.f90`):
   2. A layer is "convecting" if it is buoyant relative to the parcel profile
      (`tp >= T`) *and* every layer below it, down to the bottom boundary, is
      too — i.e. the largest contiguous unstable region attached to the
-     bottom of the column. This is a simplification of Isca's full CAPE/CIN
-     search (which can also detect a second, disconnected unstable layer
-     capped by a stable one below it); for a deep giant-planet atmosphere
-     that is unstable in pure radiative equilibrium essentially down to its
-     base, the bottom-attached region is the physically relevant one.
+     bottom of the column. Read carefully, Isca's own `capecalc` (despite
+     its more elaborate CAPE/CIN/LCL/LZB bookkeeping) can only ever find
+     this same single bottom-attached region too: once it marks the level
+     of zero buoyancy (LZB), every layer above is forced back to the
+     ambient profile (`tp(k) = tg(k)`), so a second, disconnected unstable
+     layer higher up is never separately adjusted.
+
+     There is one real difference, not reproduced here: Isca adds an
+     explicit `if (cin > cape) tp(:,:,:) = tg(:,:,:)` veto, switching off
+     convection for the *whole column* if the accumulated inhibition below
+     the LCL exceeds the accumulated CAPE in the unstable region above it —
+     i.e. a shallow, energetically-marginal near-surface unstable layer can
+     be judged not worth adjusting at all. `convecting_region` below has no
+     such veto; it adjusts the bottom-attached unstable region
+     unconditionally. Likely a minor effect for the giant-planet
+     application this module targets — the deep, strongly
+     internally-heated atmosphere is essentially always unstable from the
+     base upward in radiative-convective equilibrium (that's the reason
+     dry convection is paired with radiation at all), not in the
+     "thin near-surface layer capped by a large CIN below" regime the veto
+     exists for — but a documented, deliberate simplification, not an
+     oversight. See `notebooks/jupiter/column_model_results_log.ipynb`
+     for the full physics comparison this was found as part of.
 
   3. Within the convecting region, the parcel profile is offset by a single
      constant so that it exactly conserves the pressure-weighted (i.e.
