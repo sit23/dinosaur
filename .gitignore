@@ -6,3 +6,10 @@ __pycache__/
 *.egg-info/
 notebooks/jupiter/runs/
 notebooks/jupiter/movies/
+presentation/*.log
+presentation/summary_slides.aux
+presentation/summary_slides.nav
+presentation/summary_slides.out
+presentation/summary_slides.snm
+presentation/summary_slides.toc
+presentation/slide_check_*.png
