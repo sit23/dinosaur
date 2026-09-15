@@ -3250,6 +3250,443 @@ as the missing ingredient entirely, back toward the paper's own
 MITgcm-numerics caveat (section 9) as the more likely explanation.
 """)
 
+# ---------------------------------------------------------------------------
+md(r"""
+## 20. Three-way comparison: does the lower model top resolve mode A's dinosaur-vs-Isca gap?
+
+Section 13 already found mode A's dinosaur-vs-Isca agreement close (both
+laminar, same noise-floor magnitude) but not exact -- dinosaur's small
+residual eddy signal was already the larger of the two. Section 19 found
+the lower model top makes dinosaur's own mode A *more* laminar, not less.
+Putting all three together directly, at the same day (~300, Isca's cap) on
+the same axes, per Stephen's request while the mode C low-top run (the
+case with the *large*, ~800x gap) is still in progress.
+""")
+
+code(r"""
+d_idx_300_lowtop = int(np.argmin(np.abs(t170_modeA_lowtop.time.values - 300)))
+u_lowtop_300 = t170_modeA_lowtop['u'].isel(time=d_idx_300_lowtop).mean('lon').compute().values
+
+fig, axes = plt.subplots(1, 3, figsize=(15, 5), sharey=True)
+vmax = max(np.abs(d_u_300).max(), np.abs(i_u_300).max(), np.abs(u_lowtop_300).max(), 1.0)
+
+panels = [
+    (axes[0], lat_t170a, p_bar_t170a, d_u_300, f'dinosaur, old top, day {int(t170_modeA.time.values[d_idx_300])}'),
+    (axes[1], lat_lowtop, p_bar_lowtop, u_lowtop_300, f'dinosaur, low top, day {int(t170_modeA_lowtop.time.values[d_idx_300_lowtop])}'),
+    (axes[2], isca_lat, isca_p_bar, i_u_300, f'Isca, day {int(isca_t170_modeA.time.values[i_idx_300])}'),
+]
+for ax, lat, p_bar, u, title in panels:
+    pcm = ax.pcolormesh(lat, p_bar, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+    ax.set_yscale('log')
+    ax.axhline(10, color='k', linestyle='--', lw=1)
+    ax.set_title(title)
+    ax.set_xlabel('latitude [deg]')
+axes[0].set_ylabel('pressure [bar]')
+axes[0].invert_yaxis()  # sharey=True: invert once, not once per axis
+fig.colorbar(pcm, ax=axes, shrink=0.85, label='u [m/s]')
+fig.suptitle('T170, mode A, day ~300: dinosaur (old/low top) vs. Isca zonal-mean u', y=1.03)
+plt.show()
+
+eddy_frac_isca_300 = i_eke_300 / (i_zke_300 + i_eke_300)
+eddy_frac_old_300 = d_eke_300 / (d_zke_300 + d_eke_300)
+stats_lowtop_300 = eddy_stats_at_1bar(t170_modeA_lowtop.isel(time=slice(0, d_idx_300_lowtop + 1)), p_bar_lowtop)
+print(f"day-300 eddy KE fraction  -- dinosaur old top: {eddy_frac_old_300:.6f}, Isca: {eddy_frac_isca_300:.6f}")
+print(f"max |eddy accel| (m/s^2) -- dinosaur old top: {float(np.abs(accel_t170a).max()):.3e}, "
+      f"Isca: {float(np.abs(isca_accel).max()):.3e}")
+""")
+
+md(r"""
+**No -- the lower model top does not close mode A's small residual
+dinosaur-vs-Isca gap, because there was never much of a gap at this day to
+close.** All three panels show the same smooth, broad two-lobed pattern
+with no qualitative disagreement -- exactly section 13's finding, now with
+the low-top run included. The low-top run's day-1000 eddy activity is
+lower than the old-top run's (section 19), consistent with that section's
+own reading (the tall old top's unforced upper decades were adding a small
+amount of extra residual noise, not real 1-bar dynamics) -- if anything
+this moves dinosaur slightly *closer* to Isca's essentially-zero eddy
+signal, not further away, but the effect is small relative to mode A's
+already-close baseline agreement. This is a genuinely different situation
+from mode C, where the gap is large (~800x) and worth testing directly --
+that comparison is next, once the mode C low-top run completes.
+""")
+
+# ---------------------------------------------------------------------------
+md(r"""
+### 20b. Zonal-mean T and u at 1 bar, mode A, all three cases
+
+Per Stephen's request: the 1-bar level specifically, as a function of
+latitude, dinosaur old top / dinosaur low top / Isca on the same axes --
+mirrors the equivalent plot already done for the grey-radiation
+matched-config comparison (`grey_radiation_results_log.ipynb` section 8f).
+""")
+
+code(r"""
+def nearest_level_dino_lian(ds, target_bar, p_bar):
+    k = int(np.argmin(np.abs(p_bar - target_bar)))
+    return k, p_bar[k]
+
+def nearest_level_isca_lian(p_bar, target_bar=1.0):
+    k = int(np.argmin(np.abs(p_bar - target_bar)))
+    return k, p_bar[k]
+
+def plot_1bar_t_u_threeway(dino_old, dino_low, isca_ds, p_bar_old, p_bar_low, isca_p_bar,
+                            day_old, day_low, day_isca, title_suffix):
+    k_old, p_old = nearest_level_dino_lian(dino_old, 1.0, p_bar_old)
+    k_low, p_low = nearest_level_dino_lian(dino_low, 1.0, p_bar_low)
+    k_isca, p_isca = nearest_level_isca_lian(isca_p_bar, 1.0)
+    print(f'dinosaur old top: nearest level to 1 bar is {p_old:.3f} bar')
+    print(f'dinosaur low top: nearest level to 1 bar is {p_low:.3f} bar')
+    print(f'Isca:             nearest level to 1 bar is {p_isca:.3f} bar')
+
+    idx_old = int(np.argmin(np.abs(dino_old.time.values - day_old)))
+    idx_low = int(np.argmin(np.abs(dino_low.time.values - day_low)))
+    idx_isca = int(np.argmin(np.abs(isca_ds.time.values - day_isca)))
+
+    t_old = dino_old['temperature'].isel(time=idx_old, level=k_old).mean('lon').compute().values
+    u_old = dino_old['u'].isel(time=idx_old, level=k_old).mean('lon').compute().values
+    lat_old = dino_old.lat.values
+
+    t_low = dino_low['temperature'].isel(time=idx_low, level=k_low).mean('lon').compute().values
+    u_low = dino_low['u'].isel(time=idx_low, level=k_low).mean('lon').compute().values
+    lat_low = dino_low.lat.values
+
+    t_isca = isca_ds['temp'].isel(time=idx_isca, pfull=k_isca).mean('lon').compute().values
+    u_isca = isca_ds['ucomp'].isel(time=idx_isca, pfull=k_isca).mean('lon').compute().values
+    lat_isca = isca_ds.lat.values
+
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+    for lat, t, u, style, label in [
+        (lat_old, t_old, u_old, dict(color='C0', ls='-'), f'dinosaur, old top'),
+        (lat_low, t_low, u_low, dict(color='C0', ls='--'), f'dinosaur, low top'),
+        (lat_isca, t_isca, u_isca, dict(color='C1', ls='-'), f'Isca'),
+    ]:
+        axes[0].plot(lat, t, label=label, **style)
+        axes[1].plot(lat, u, label=label, **style)
+    axes[0].set_xlabel('latitude [deg]'); axes[0].set_ylabel('T [K]')
+    axes[0].set_title(f'Zonal-mean T at 1 bar, {title_suffix}')
+    axes[0].legend(fontsize=9)
+    axes[1].set_xlabel('latitude [deg]'); axes[1].set_ylabel('u [m/s]')
+    axes[1].set_title(f'Zonal-mean u at 1 bar, {title_suffix}')
+    axes[1].legend(fontsize=9)
+    plt.tight_layout()
+    plt.show()
+
+plot_1bar_t_u_threeway(t170_modeA, t170_modeA_lowtop, isca_t170_modeA,
+                        p_bar_t170a, p_bar_lowtop, isca_p_bar,
+                        day_old=300, day_low=300, day_isca=300,
+                        title_suffix='mode A, day ~300')
+""")
+
+md(r"""
+**Not yet interpreted in detail here** -- run and inspect the actual
+plotted curves before drawing conclusions; consistent with section 20's
+finding (all three panels visually similar there), the expectation is
+close agreement here too, but confirm rather than assume.
+""")
+
+md(r"""
+### 20c. Mode C: does the low top resolve the large ($\sim$800x) gap?
+
+The real test, per Stephen's request. `lian_showman_modeC_t170_lowtop_1000day`
+launched fresh once the GPU was free; compared here at day $\sim$300
+(matching Isca's cap and section 20's own convention) once that run
+reached a usable day count, rather than waiting for the full 1000 days.
+""")
+
+code(r"""
+t170_modeC_lowtop = load_run('lian_showman_modeC_t170_lowtop_1000day')
+print('grid:', t170_modeC_lowtop.sizes['lon'], 'x', t170_modeC_lowtop.sizes['lat'],
+      'x', t170_modeC_lowtop.sizes['level'], 'levels, up to day',
+      float(t170_modeC_lowtop.time.values[-1]))
+
+d_idx_300c_lowtop = int(np.argmin(np.abs(t170_modeC_lowtop.time.values - 300)))
+sigma_lowtop_c = t170_modeC_lowtop.level.values
+lat_lowtop_c = t170_modeC_lowtop.lat.values
+ps_lowtop_c = float(t170_modeC_lowtop['surface_pressure'].mean())
+p_bar_lowtop_c = sigma_lowtop_c * ps_lowtop_c / 1e5
+u_lowtop_300c = t170_modeC_lowtop['u'].isel(time=d_idx_300c_lowtop).mean('lon').compute().values
+
+fig, axes = plt.subplots(1, 3, figsize=(15, 5), sharey=True)
+vmax = max(np.abs(d_u_300c).max(), np.abs(i_u_300c).max(), np.abs(u_lowtop_300c).max(), 1.0)
+
+panels_c = [
+    (axes[0], lat_t170c, p_bar_t170c, d_u_300c, f'dinosaur, old top, day {int(t170_modeC.time.values[d_idx_300c])}'),
+    (axes[1], lat_lowtop_c, p_bar_lowtop_c, u_lowtop_300c, f'dinosaur, low top, day {int(t170_modeC_lowtop.time.values[d_idx_300c_lowtop])}'),
+    (axes[2], isca_lat_c, isca_p_bar_c, i_u_300c, f'Isca, day {int(isca_t170_modeC.time.values[i_idx_300c])}'),
+]
+for ax, lat, p_bar, u, title in panels_c:
+    pcm = ax.pcolormesh(lat, p_bar, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+    ax.set_yscale('log')
+    ax.axhline(10, color='k', linestyle='--', lw=1)
+    ax.set_title(title)
+    ax.set_xlabel('latitude [deg]')
+axes[0].set_ylabel('pressure [bar]')
+axes[0].invert_yaxis()
+fig.colorbar(pcm, ax=axes, shrink=0.85, label='u [m/s]')
+fig.suptitle('T170, mode C, day ~300: dinosaur (old/low top) vs. Isca zonal-mean u', y=1.03)
+plt.show()
+
+stats_lowtop_c = eddy_stats_at_1bar(t170_modeC_lowtop.isel(time=slice(0, d_idx_300c_lowtop + 1)), p_bar_lowtop_c)
+u_lt_c, v_lt_c = t170_modeC_lowtop['u'].isel(time=d_idx_300c_lowtop), t170_modeC_lowtop['v'].isel(time=d_idx_300c_lowtop)
+u_bar_lt_c, v_bar_lt_c = u_lt_c.mean('lon'), v_lt_c.mean('lon')
+zke_lt_c = float((0.5 * (u_bar_lt_c**2 + v_bar_lt_c**2)).sum().compute())
+eke_lt_c = float((0.5 * ((u_lt_c - u_bar_lt_c)**2 + (v_lt_c - v_bar_lt_c)**2)).mean('lon').sum().compute())
+eddy_frac_lowtop_300c = eke_lt_c / (zke_lt_c + eke_lt_c)
+
+d_u_last_c, d_v_last_c = t170_modeC['u'].isel(time=d_idx_300c), t170_modeC['v'].isel(time=d_idx_300c)
+d_u_bar_300c, d_v_bar_300c = d_u_last_c.mean('lon'), d_v_last_c.mean('lon')
+d_zke_300c = float((0.5 * (d_u_bar_300c**2 + d_v_bar_300c**2)).sum().compute())
+d_eke_300c = float((0.5 * ((d_u_last_c - d_u_bar_300c)**2 + (d_v_last_c - d_v_bar_300c)**2)).mean('lon').sum().compute())
+eddy_frac_old_300c = d_eke_300c / (d_zke_300c + d_eke_300c)
+
+i_u_last_c, i_v_last_c = isca_t170_modeC['ucomp'].isel(time=i_idx_300c), isca_t170_modeC['vcomp'].isel(time=i_idx_300c)
+i_u_bar_300c, i_v_bar_300c = i_u_last_c.mean('lon'), i_v_last_c.mean('lon')
+i_zke_300c = float((0.5 * (i_u_bar_300c**2 + i_v_bar_300c**2)).sum().compute())
+i_eke_300c = float((0.5 * ((i_u_last_c - i_u_bar_300c)**2 + (i_v_last_c - i_v_bar_300c)**2)).mean('lon').sum().compute())
+eddy_frac_isca_300c = i_eke_300c / (i_zke_300c + i_eke_300c)
+
+print(f'day-300 eddy KE fraction -- dinosaur old top: {eddy_frac_old_300c:.6f}, '
+      f'dinosaur low top: {eddy_frac_lowtop_300c:.6f}, Isca: {eddy_frac_isca_300c:.6f}')
+print(f'ratio to Isca -- old top: {eddy_frac_old_300c/eddy_frac_isca_300c:.1f}x, '
+      f'low top: {eddy_frac_lowtop_300c/eddy_frac_isca_300c:.1f}x')
+""")
+
+code(r"""
+plot_1bar_t_u_threeway(t170_modeC, t170_modeC_lowtop, isca_t170_modeC,
+                        p_bar_t170c, p_bar_lowtop_c, isca_p_bar_c,
+                        day_old=300, day_low=300, day_isca=300,
+                        title_suffix='mode C, day ~300')
+""")
+
+md(r"""
+**A genuinely nuanced answer -- not a clean "yes" or "no."** The two
+diagnostics tell complementary, not contradictory, stories:
+
+- **Day-300 eddy KE fraction**: old top is 42.3x Isca's level (not
+  quite section 16's later-reported $\sim$800x -- that comparison was at
+  a different, presumably later day; eddy activity keeps growing with
+  time in this run, so a smaller gap this early is expected). Low top is
+  **0.2x** Isca's level -- *under*-active, not over-active. The low top
+  doesn't converge dinosaur onto Isca's eddy-activity level; it overshoots
+  past it to the other side, from 42x too active to noticeably too quiet.
+- **Zonal-mean structure at 1 bar** (the direct field comparison) tells a
+  different, much more encouraging story: `dinosaur`'s old-top run has a
+  spurious, sharp equatorial jet spike (+10 m/s) at 1 bar that is
+  completely absent from *both* the low-top run and Isca -- with the low
+  top applied, `dinosaur`'s zonal-mean $u$ at 1 bar tracks Isca's almost
+  exactly. Temperature also moves measurably closer to Isca, consistent
+  with mode A's own 1-bar finding.
+
+**Reading at day 300 alone**: the low top removes a real, specific artifact
+(the spurious equatorial jet spike) and the day-300 eddy fraction looks
+*quieter* than Isca's rather than matched to it. But this snapshot turns
+out to be misleading about the longer-run picture -- see below.
+""")
+
+md(r"""
+### 20d. The full 1000-day picture: delayed onset, not suppression
+
+The low-top run has now finished its full 1000 days (it was still running
+when 20c was first written). The eddy-KE-fraction *trajectory*, not just
+the day-300 snapshot, tells a materially different story.
+""")
+
+code(r"""
+def eddy_frac_trajectory(ds):
+    u, v = ds['u'], ds['v']
+    u_bar, v_bar = u.mean('lon'), v.mean('lon')
+    zke = (0.5 * (u_bar**2 + v_bar**2)).sum(['level', 'lat']).compute()
+    eke = (0.5 * ((u - u_bar)**2 + (v - v_bar)**2)).mean('lon').sum(['level', 'lat']).compute()
+    return (eke / (zke + eke)).values
+
+f_old_traj = eddy_frac_trajectory(t170_modeC)
+f_low_traj = eddy_frac_trajectory(t170_modeC_lowtop)
+
+fig, ax = plt.subplots(figsize=(9, 5))
+ax.plot(t170_modeC.time.values, f_old_traj, label='dinosaur, old top')
+ax.plot(t170_modeC_lowtop.time.values, f_low_traj, label='dinosaur, low top')
+ax.axhline(eddy_frac_isca_300c, color='C2', ls='--', label='Isca (day 300, last available)')
+ax.set_yscale('log')
+ax.set_xlabel('day'); ax.set_ylabel('eddy KE fraction')
+ax.legend()
+ax.set_title('Mode C: eddy KE fraction over the full 1000-day run')
+plt.tight_layout()
+plt.show()
+
+print(f'low top: minimum={f_low_traj.min():.2e} (day {t170_modeC_lowtop.time.values[f_low_traj.argmin()]:.0f}), '
+      f'peak={f_low_traj.max():.2e} (day {t170_modeC_lowtop.time.values[f_low_traj.argmax()]:.0f}), '
+      f'day-1000 value={f_low_traj[-1]:.2e} ({f_low_traj[-1]/eddy_frac_isca_300c:.1f}x Isca day-300 reference)')
+""")
+
+md(r"""
+**Not suppression -- a substantially delayed onset.** Low top's eddy
+fraction actually *decreases* from its day-50 starting point through
+roughly day 250, dipping below Isca's day-300 reference (this is what the
+day-300 snapshot in 20c caught -- a real but temporary minimum, not a
+stable quiet state). It then rises steadily from $\sim$day 450 onward,
+crosses back above the Isca reference around day 500-550, peaks around day
+750, and partially relaxes to settle by day 1000 at roughly 15-20x the
+Isca day-300 reference level -- still elevated, but a very different,
+much smaller gap than old top's $\sim$300x at the same day. Old top's own
+onset happens far earlier (steeply rising from $\sim$day 200-300, matching
+the original mode C finding) and plateaus around $\sim$day 500 at a
+consistently higher level throughout.
+
+**Revised conclusion**: the lower model top does not prevent `dinosaur`'s
+mode C from developing eddy activity that Isca's own run never shows (at
+least not through day 300, the only window Isca data covers) -- it delays
+that onset by roughly 400-500 days and reduces its ultimate magnitude by
+roughly an order of magnitude, but the qualitative disagreement with Isca
+persists at long run length either way. This is a real, substantial,
+partial mitigation -- not the root-cause fix Stephen's original question
+was testing for. Whatever makes `dinosaur`'s mode C destabilize when
+Isca's doesn't is a genuine dynamical difference between the codebases at
+this resolution/forcing combination, not primarily a vertical-grid
+artifact -- the low top changes the timing and strength of that
+destabilization without preventing it.
+""")
+
+md(r"""
+## 21. Mode B: does the low top change the dinosaur-vs-Isca picture?
+
+Completing the same three-way comparison already done for modes A and C
+(sections 20/20c), now that `lian_showman_modeB_t170_lowtop_1000day` has
+finished its full 1000 days.
+""")
+
+code(r"""
+t170_modeB_lowtop = load_run('lian_showman_modeB_t170_lowtop_1000day')
+print('grid:', t170_modeB_lowtop.sizes['lon'], 'x', t170_modeB_lowtop.sizes['lat'],
+      'x', t170_modeB_lowtop.sizes['level'], 'levels, up to day',
+      float(t170_modeB_lowtop.time.values[-1]))
+
+d_idx_300b_lowtop = int(np.argmin(np.abs(t170_modeB_lowtop.time.values - 300)))
+sigma_lowtop_b = t170_modeB_lowtop.level.values
+lat_lowtop_b = t170_modeB_lowtop.lat.values
+ps_lowtop_b = float(t170_modeB_lowtop['surface_pressure'].mean())
+p_bar_lowtop_b = sigma_lowtop_b * ps_lowtop_b / 1e5
+u_lowtop_300b = t170_modeB_lowtop['u'].isel(time=d_idx_300b_lowtop).mean('lon').compute().values
+
+fig, axes = plt.subplots(1, 3, figsize=(15, 5), sharey=True)
+vmax = max(np.abs(d_u_300b).max(), np.abs(i_u_300b).max(), np.abs(u_lowtop_300b).max(), 1.0)
+
+panels_b = [
+    (axes[0], lat_t170b, p_bar_t170b, d_u_300b, f'dinosaur, old top, day {int(t170_modeB.time.values[d_idx_300b])}'),
+    (axes[1], lat_lowtop_b, p_bar_lowtop_b, u_lowtop_300b, f'dinosaur, low top, day {int(t170_modeB_lowtop.time.values[d_idx_300b_lowtop])}'),
+    (axes[2], isca_lat_b, isca_p_bar_b, i_u_300b, f'Isca, day {int(isca_t170_modeB.time.values[i_idx_300b])}'),
+]
+for ax, lat, p_bar, u, title in panels_b:
+    pcm = ax.pcolormesh(lat, p_bar, u, cmap='RdBu_r', vmin=-vmax, vmax=vmax, shading='auto')
+    ax.set_yscale('log')
+    ax.axhline(10, color='k', linestyle='--', lw=1)
+    ax.set_title(title)
+    ax.set_xlabel('latitude [deg]')
+axes[0].set_ylabel('pressure [bar]')
+axes[0].invert_yaxis()
+fig.colorbar(pcm, ax=axes, shrink=0.85, label='u [m/s]')
+fig.suptitle('T170, mode B, day ~300: dinosaur (old/low top) vs. Isca zonal-mean u', y=1.03)
+plt.show()
+
+def eddy_frac_at_day(ds, day):
+    idx = int(np.argmin(np.abs(ds.time.values - day)))
+    u, v = ds['u'].isel(time=idx), ds['v'].isel(time=idx)
+    u_bar, v_bar = u.mean('lon'), v.mean('lon')
+    zke = float((0.5 * (u_bar**2 + v_bar**2)).sum().compute())
+    eke = float((0.5 * ((u - u_bar)**2 + (v - v_bar)**2)).mean('lon').sum().compute())
+    return eke / (zke + eke)
+
+def eddy_frac_at_day_isca(ds, day, u_name='ucomp', v_name='vcomp'):
+    idx = int(np.argmin(np.abs(ds.time.values - day)))
+    u, v = ds[u_name].isel(time=idx), ds[v_name].isel(time=idx)
+    u_bar, v_bar = u.mean('lon'), v.mean('lon')
+    zke = float((0.5 * (u_bar**2 + v_bar**2)).sum().compute())
+    eke = float((0.5 * ((u - u_bar)**2 + (v - v_bar)**2)).mean('lon').sum().compute())
+    return eke / (zke + eke)
+
+eddy_frac_old_300b = eddy_frac_at_day(t170_modeB, 300)
+eddy_frac_lowtop_300b = eddy_frac_at_day(t170_modeB_lowtop, 300)
+eddy_frac_isca_300b = eddy_frac_at_day_isca(isca_t170_modeB, 300)
+print(f'day-300 eddy KE fraction -- dinosaur old top: {eddy_frac_old_300b:.6f}, '
+      f'dinosaur low top: {eddy_frac_lowtop_300b:.6f}, Isca: {eddy_frac_isca_300b:.6f}')
+print(f'ratio to Isca -- old top: {eddy_frac_old_300b/eddy_frac_isca_300b:.2f}x, '
+      f'low top: {eddy_frac_lowtop_300b/eddy_frac_isca_300b:.2f}x')
+""")
+
+code(r"""
+plot_1bar_t_u_threeway(t170_modeB, t170_modeB_lowtop, isca_t170_modeB,
+                        p_bar_t170b, p_bar_lowtop_b, isca_p_bar_b,
+                        day_old=300, day_low=300, day_isca=300,
+                        title_suffix='mode B, day ~300')
+""")
+
+md(r"""
+### 21b. Mode B eddy KE fraction over the full 1000-day run
+
+Mirroring section 20d's trajectory view for mode C -- checking whether a
+day-300 snapshot alone would be misleading here too before drawing any
+conclusion.
+""")
+
+code(r"""
+f_old_traj_b = eddy_frac_trajectory(t170_modeB)
+f_low_traj_b = eddy_frac_trajectory(t170_modeB_lowtop)
+
+fig, ax = plt.subplots(figsize=(9, 5))
+ax.plot(t170_modeB.time.values, f_old_traj_b, label='dinosaur, old top')
+ax.plot(t170_modeB_lowtop.time.values, f_low_traj_b, label='dinosaur, low top')
+ax.axhline(eddy_frac_isca_300b, color='C2', ls='--', label='Isca (day 300, last available)')
+ax.set_yscale('log')
+ax.set_xlabel('day'); ax.set_ylabel('eddy KE fraction')
+ax.legend()
+ax.set_title('Mode B: eddy KE fraction over the full 1000-day run')
+plt.tight_layout()
+plt.show()
+
+print(f'old top:  final={f_old_traj_b[-1]:.2e} ({f_old_traj_b[-1]/eddy_frac_isca_300b:.2f}x Isca day-300 reference)')
+print(f'low top:  final={f_low_traj_b[-1]:.2e} ({f_low_traj_b[-1]/eddy_frac_isca_300b:.2f}x Isca day-300 reference)')
+""")
+
+md(r"""
+**Mode B: the low top helps the wind field a lot, but doesn't close the
+eddy-activity gap.** Two diagnostics, genuinely telling different parts of
+the story rather than disagreeing:
+
+- **Zonal-mean u at 1 bar** (the direct, physically central comparison for
+  Mode B's signature equatorial superrotating jet): the low-top run tracks
+  Isca's curve almost exactly, including the mid-latitude wave structure
+  where the old-top run visibly diverges -- a genuine, clean improvement,
+  matching the pattern already seen in modes A and C.
+- **Zonal-mean T at 1 bar**: all three share the same wavenumber-6 pattern,
+  but with a systematic offset -- Isca warmest, old top coldest, low top
+  roughly halfway between. The low top narrows this gap but doesn't close
+  it.
+- **Eddy KE fraction**: unlike modes A/C, *neither* model-top choice gets
+  close to Isca's single day-300 reference point here -- both old and low
+  top stay a factor of a few *below* it for the entire 1000-day run (day
+  -300 ratios 0.20x/0.48x; by day 1000, 0.33x/0.11x -- the two trajectories
+  cross more than once, so which one is "closer" depends on when you look,
+  another instance of why the full trajectory matters more than a single
+  snapshot). Isca only has the one reference day here, so this can't be
+  extended into a fair trajectory-vs-trajectory comparison the way the
+  dinosaur old-vs-low-top comparison can.
+
+**Summary across all three Lian-Showman modes (Stephen's "great result" --
+the dycore itself behaves)**: mode A was already close and stays close
+regardless of model top (section 20). Mode C's large gap is a delayed
+-onset instability that the low top mitigates (smaller, later) but does
+not remove (section 20d). Mode B's core wind-field signature matches
+Isca closely with the low top; its eddy-activity level runs persistently
+quieter than Isca's single reference point regardless of model top, a
+different and less conclusively-resolved kind of gap than mode C's since
+there's no Isca trajectory to compare against. With all three dry
+-dynamics modes now checked at T170 against Isca, this closes out the
+Lian-Showman validation thread; the open, actively-worked question is the
+grey-radiation configuration instead (see `grey_radiation_results_log
+.ipynb` and the column-model/spectral-filter investigation in
+`column_model_results_log.ipynb`).
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/results_log.ipynb', 'w') as f:
