@@ -1460,6 +1460,175 @@ lead is still that grid mismatch -- both threads point at the vertical
 structure of the model, not the horizontal spectral truncation.
 """)
 
+md(r"""
+## 12. Does Isca's *own* dynamics depend on filter family?
+
+Section 11 asked whether matching Isca's filter helps dinosaur. This asks
+the complementary question directly on the Isca side: starting from the
+same `exponential_cutoff` reference config, switch only
+`spectral_dynamics_nml`'s `damping_option` to `'resolution_dependent'`
+(the smooth filter Isca's own Lian-Showman runs use, and the filter
+family dinosaur has used throughout this project via
+`'per_field_diffusion'`) -- does Isca's equilibrium state change?
+
+Two-phase run (`shallow_sweep_small_planet_dynamics_resdep_damping.py`):
+segments 1-3 keep `exponential_cutoff` for stability during spin-up, then
+switch to `resolution_dependent` from segment 4 onward (the `dt=400`->
+`dt=1200` transition point). Completed all 150 segments (27,000 days,
+matching the reference's own length), zero errors/NaN -- built under the
+Intel toolchain after diagnosing three separate, mundane gaps in the
+`workoniscaintel` recipe (see `infra_isca_intel_toolchain` memory).
+""")
+
+code(r"""
+REF_DIR_12 = '/home/links/sit204/isca_data_intel/small_giant_planet_t85_low_diss_consv_energy_del_flux_0.0'
+NEW_DIR_12 = '/home/links/sit204/isca_data_resdep_damping_intel2/small_giant_planet_t85_resdep_damping_del_flux_0.0'
+
+def load_isca_tail(base_dir, n_runs=10, total_runs=150):
+    files = [f'{base_dir}/run{i:04d}/atmos_3monthly.nc' for i in range(total_runs - n_runs + 1, total_runs + 1)]
+    return xr.open_mfdataset(files, combine='by_coords', decode_times=False)
+
+ref_12 = load_isca_tail(REF_DIR_12)
+new_12 = load_isca_tail(NEW_DIR_12)
+print('ref (exponential_cutoff)  day range:', float(ref_12.time.min()), '-', float(ref_12.time.max()))
+print('new (resolution_dependent) day range:', float(new_12.time.min()), '-', float(new_12.time.max()))
+
+def coslat_weighted_mean_12(da):
+    w = np.cos(np.deg2rad(da['lat']))
+    return da.weighted(w).mean(dim=['lat', 'lon'])
+
+def global_mean_Tp_12(ds):
+    p = ds['pfull'].values
+    t_zt = coslat_weighted_mean_12(ds['temp']).mean(dim='time').compute()
+    return p, t_zt.values, float(ds['ps'].mean())
+
+p_ref_12, t_ref_12, ps_ref_12 = global_mean_Tp_12(ref_12)
+p_new_12, t_new_12, ps_new_12 = global_mean_Tp_12(new_12)
+rms_global_12 = float(np.sqrt(np.mean((t_new_12 - t_ref_12) ** 2)))
+
+def ke_stats_12(ds):
+    ke = 0.5 * (ds['ucomp']**2 + ds['vcomp']**2)
+    ke_mean = float(coslat_weighted_mean_12(ke).mean('pfull').mean('time').compute())
+    maxu = float(np.abs(ds['ucomp']).max().compute())
+    return ke_mean, maxu
+
+ke_ref_12, maxu_ref_12 = ke_stats_12(ref_12)
+ke_new_12, maxu_new_12 = ke_stats_12(new_12)
+olr_ref_12 = float(coslat_weighted_mean_12(ref_12['olr']).mean('time').compute())
+olr_new_12 = float(coslat_weighted_mean_12(new_12['olr']).mean('time').compute())
+
+print(f'global-mean T(p) RMS diff (resolution_dependent vs exponential_cutoff): {rms_global_12:.3f}K')
+print(f'domain-mean KE -- exponential_cutoff: {ke_ref_12:.2f}   resolution_dependent: {ke_new_12:.2f}'
+      f'  ({100*(ke_new_12/ke_ref_12-1):+.0f}%)')
+print(f'max|u|          -- exponential_cutoff: {maxu_ref_12:.2f}   resolution_dependent: {maxu_new_12:.2f}'
+      f'  ({100*(maxu_new_12/maxu_ref_12-1):+.0f}%)')
+print(f'global-mean OLR -- exponential_cutoff: {olr_ref_12:.4f}   resolution_dependent: {olr_new_12:.4f}')
+""")
+
+md(r"""
+**Global-mean column temperature barely moves (RMS 0.41K), but KE is
+65% higher and max wind 25% higher under `resolution_dependent`.** OLR is
+essentially unchanged too, consistent with the global energy balance being
+set mostly by the radiative forcing rather than the dynamics. Taken at
+face value this looks like "filter changes circulation vigor but not
+temperature" -- but a *global* mean can hide a real redistribution if
+temperature and circulation are tied together spatially (as they must be,
+via thermal wind balance) even while the domain integral stays similar.
+Checked directly below rather than assumed.
+""")
+
+code(r"""
+# Latitude-resolved (not just global-mean) comparison, to check whether
+# the circulation difference shows up as a real spatial temperature
+# redistribution even though the global mean does not.
+t_ref_zm_12 = ref_12['temp'].mean(['lon', 'time']).compute()
+t_new_zm_12 = new_12['temp'].mean(['lon', 'time']).compute()
+u_ref_zm_12 = ref_12['ucomp'].mean(['lon', 'time']).compute()
+u_new_zm_12 = new_12['ucomp'].mean(['lon', 'time']).compute()
+
+diff_t_12 = t_new_zm_12 - t_ref_zm_12
+diff_u_12 = u_new_zm_12 - u_ref_zm_12
+p_bar_12 = ref_12.pfull.values / 1000.0
+lat_12 = ref_12.lat.values
+
+rms_2d_12 = float(np.sqrt((diff_t_12 ** 2).mean()))
+print(f'RMS T diff, full (lat, pressure) field: {rms_2d_12:.3f}K  (vs {rms_global_12:.3f}K for the global-mean-only number)')
+print(f'max |T diff| anywhere in (lat, pressure): {float(np.abs(diff_t_12).max()):.2f}K')
+print(f'max |u diff| anywhere in (lat, pressure): {float(np.abs(diff_u_12).max()):.2f} m/s')
+
+fig, axes = plt.subplots(2, 3, figsize=(17, 9))
+
+vmax_u_12 = max(float(np.abs(u_ref_zm_12).max()), float(np.abs(u_new_zm_12).max()))
+for ax, field, title in [(axes[0, 0], t_ref_zm_12, 'T, exponential_cutoff (ref)'),
+                          (axes[0, 1], t_new_zm_12, 'T, resolution_dependent')]:
+    c = ax.contourf(lat_12, p_bar_12, field.values, levels=25, cmap='inferno')
+    ax.set_yscale('log'); ax.invert_yaxis(); ax.set_title(title)
+    ax.set_xlabel('lat'); ax.set_ylabel('pressure (bar)')
+    plt.colorbar(c, ax=ax)
+
+vmax_dt_12 = float(np.abs(diff_t_12.values).max())
+c = axes[0, 2].contourf(lat_12, p_bar_12, diff_t_12.values,
+                         levels=np.linspace(-vmax_dt_12, vmax_dt_12, 25), cmap='RdBu_r')
+axes[0, 2].set_yscale('log'); axes[0, 2].invert_yaxis()
+axes[0, 2].set_title('T difference (resdep - expcutoff)')
+axes[0, 2].set_xlabel('lat'); axes[0, 2].set_ylabel('pressure (bar)')
+plt.colorbar(c, ax=axes[0, 2])
+
+for ax, field, title in [(axes[1, 0], u_ref_zm_12, 'u, exponential_cutoff (ref)'),
+                          (axes[1, 1], u_new_zm_12, 'u, resolution_dependent')]:
+    c = ax.contourf(lat_12, p_bar_12, field.values, levels=np.linspace(-vmax_u_12, vmax_u_12, 25), cmap='RdBu_r')
+    ax.set_yscale('log'); ax.invert_yaxis(); ax.set_title(title)
+    ax.set_xlabel('lat'); ax.set_ylabel('pressure (bar)')
+    plt.colorbar(c, ax=ax)
+
+vmax_du_12 = float(np.abs(diff_u_12.values).max())
+c = axes[1, 2].contourf(lat_12, p_bar_12, diff_u_12.values,
+                         levels=np.linspace(-vmax_du_12, vmax_du_12, 25), cmap='RdBu_r')
+axes[1, 2].set_yscale('log'); axes[1, 2].invert_yaxis()
+axes[1, 2].set_title('u difference (resdep - expcutoff)')
+axes[1, 2].set_xlabel('lat'); axes[1, 2].set_ylabel('pressure (bar)')
+plt.colorbar(c, ax=axes[1, 2])
+
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+**A real, physically coherent redistribution -- Stephen's expectation was
+right, the pure global mean hid it.** Both filters develop a strong
+equatorial retrograde jet at depth, but it is substantially stronger and
+broader under `resolution_dependent`: a coherent band of up to 25 m/s
+*more* retrograde flow spanning roughly $\pm30^\circ$ latitude, from
+$\sim$0.05 bar down past 1 bar. Temperature responds to exactly this --
+the full (lat, pressure) RMS is 0.63K (up from the global-mean-only
+0.41K), with local differences up to 3.6K organized into a warm band right
+at the equator around 0.05-0.3 bar flanked by cooler bands near
+$\pm20$-$40^\circ$, lining up with where the jet intensification is
+strongest -- a thermal-wind-balance signature, not noise.
+
+**Revised summary**: filter family leaves Isca's *global-mean* column
+temperature and OLR essentially unchanged (the radiative energy balance
+dominates that number), but does meaningfully redistribute temperature
+*locally*, tied directly to a real difference in equatorial-jet strength
+(+65% KE, +25% max wind under the smooth filter). Small in absolute terms
+next to the $\sim$100K top-to-bottom temperature range, but real, not
+negligible, and not visible from the global-mean number alone.
+
+**Why this matters for the dinosaur-vs-Isca comparison**: dinosaur has
+used the smooth filter family (`per_field_diffusion`) throughout this
+project, while Isca's actual grey-radiation reference uses the hard-cutoff
+`exponential_cutoff`. This result shows that choice alone measurably
+strengthens Isca's own equatorial jet and locally redistributes
+temperature -- independent evidence (from Isca's own dynamics, not just
+dinosaur's) that part of the wind/circulation gap between dinosaur and
+Isca's reference could be a filter-family artifact rather than a purely
+codebase difference. It does not explain the *global*-mean warm bias,
+which barely moves here either -- consistent with section 11's dinosaur
+-side finding that the filter's leverage is real but limited, and the
+vertical-grid mismatch remains the most promising lead for that part of
+the gap.
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/grey_radiation_results_log.ipynb', 'w') as f:

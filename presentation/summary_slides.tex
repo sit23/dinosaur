@@ -471,26 +471,42 @@
 \end{columns}
 \end{frame}
 
+\begin{frame}{Does Isca's \emph{own} dynamics depend on filter family?}
+\centering
+\includegraphics[width=0.8\textwidth,height=0.5\textheight,keepaspectratio]{isca_filter_family_latitudinal.png}
+\raggedright
+\begin{itemize}
+  \item Isca's reference, only \texttt{damping\_option} switched to the smooth
+    \texttt{resolution\_dependent} filter (dinosaur's own family). 27,000 days, zero
+    errors.
+  \item Global-mean $T$ barely moves (RMS 0.41K), but KE is \textbf{+65\%}: a stronger
+    equatorial jet, with a real local $T$ redistribution (RMS 0.63K) hidden by the
+    global mean.
+  \item \textbf{Independent evidence}: filter family alone changes Isca's own
+    circulation -- the wind gap may be partly filter-driven, not purely codebase.
+\end{itemize}
+\end{frame}
+
 \begin{frame}{Grey-radiation: status and next steps}
 \begin{itemize}
   \item \textbf{Validated}: radiation and dry convection both match Isca's column-model
     physics almost exactly in isolation -- the persistent 3D gap is very unlikely to be a
     missing/wrong base physics term.
-  \item \textbf{Diffusion, run to completion in the full 3D model}: a modest, genuine
-    reduction in the global-mean warm bias ($+6.5$K $\to$ $+5.2$K), but not a clean win --
-    the column-model's top-level artifact reproduces exactly, and the deep atmosphere and
-    peak wind speed both get \emph{worse}, not better (the column model's own "diffusion
-    fixes a cold-biased deep atmosphere" finding doesn't transfer once real dynamical heat
-    transport is already warming that region on its own). \textbf{Not recommended for
-    production runs} until the vertical-grid mismatch is actually fixed.
+  \item \textbf{Diffusion, run to completion in the full 3D model}: a modest warm-bias
+    reduction ($+6.5$K $\to$ $+5.2$K), but not a clean win -- the top-level grid-mismatch
+    artifact reproduces exactly, and the deep atmosphere and peak wind both get
+    \emph{worse}. \textbf{Not recommended for production} until the grid mismatch is fixed.
   \item \textbf{Spectral filter}: two crashes, then a correctly-hardened attempt that
     completed all 25,000 days. Modest improvement (RMS vs.\ Isca 11.09K$\to$10.69K),
     concentrated in the upper atmosphere -- the deep-atmosphere bias (most of the RMS
     mass) is unchanged. \textbf{Not the primary driver of the gap.}
-  \item \textbf{Still open}: the vertical-grid mismatch -- now the leading lead, since
-    diffusion and the filter both point at vertical structure, not horizontal truncation;
-    the Isca-side resolution-dependent-damping run (in progress); dry convection's
-    CIN$>$CAPE veto; the \texttt{matrix\_invert.f90} smoke-test crash (unrelated).
+  \item \textbf{Filter family matters inside Isca too} (previous slide): $+65\%$ KE,
+    unchanged global-mean $T$ -- independent evidence the wind gap may be partly
+    filter-driven, not purely codebase.
+  \item \textbf{Still open}: the vertical-grid mismatch -- now the leading lead for the
+    (filter-independent) global warm bias, since diffusion and the filter both point at
+    vertical structure, not horizontal truncation; dry convection's CIN$>$CAPE veto; the
+    \texttt{matrix\_invert.f90} smoke-test crash (unrelated).
 \end{itemize}
 \end{frame}
 
