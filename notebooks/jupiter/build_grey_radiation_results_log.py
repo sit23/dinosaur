@@ -2176,10 +2176,117 @@ was always stable), but with the right vertical structure and energy
 content. The meridional structure then develops from the radiation. So
 this is a same-global-mean-state comparison, not an identical-field one.
 
-A 300-day test of that start (dt = 10 min) began essentially in balance:
-OLR - SW = 5.93 W/m$^2$ against 5.70, mass-weighted mean 185.5 K (Isca
-185.1-185.6 K), drift between -0.04 and -0.14 K per 1000 days, maximum
-wind below 30 m/s. It was then continued to 12,000 days; results follow.
+A 300-day test of that start (dt = 10 min) began essentially in TOA
+balance: OLR - SW = 5.93 W/m$^2$ against 5.70, mass-weighted mean 185.5 K
+(Isca 185.1-185.6 K), maximum wind below 30 m/s. (300 days says nothing
+about drift on a ~10,000-day timescale; drift is quoted only from the
+12,000-day continuation below.)
+
+**A finding in its own right: dinosaur cannot survive Isca's own initial
+state.** Isca starts from the full zonal-mean field at rest and runs
+stably. Dinosaur, given the same field, blows up within a month. The
+obvious candidates are the two damping terms Isca has and dinosaur's
+grey-radiation setup lacks: the upper-level Rayleigh sponge and vertical
+diffusion. Not investigated further here. It may be related to the T170
+kinetic-energy runaway (also unchecked upper-level momentum growth with no
+sponge to remove it), but that link is untested.
+""")
+
+md(r"""
+### 15a. The 12,000-day run started from Isca's spun-up state
+""")
+
+code(r"""
+ISCAIC_15 = 'grey_radiation_t85_drag_zeroeq_iscagrid_iscaIC_3bar_del_flux_0.0'
+iscaic_files_15 = (sorted(glob.glob(f'{RUNS_DIR}/{ISCAIC_15}_spinup/*_chunk_*.nc'))
+                   + sorted(glob.glob(f'{RUNS_DIR}/{ISCAIC_15}/*_chunk_*.nc')))
+
+def mass_wtd_traj_15(files, offset_after=None):
+    t, m = [], []
+    for f in files:
+        d = xr.open_dataset(f)
+        bnd = np.asarray(d.attrs['boundaries'], float)
+        w = np.cos(np.deg2rad(d.lat.values))
+        gm = (d['temperature'].mean('lon').values * w).sum(-1) / w.sum()
+        t += list(d.time.values.astype(float)); m += list((gm * np.diff(bnd)).sum(-1)); d.close()
+    t = np.array(t); m = np.array(m)
+    for i in range(1, len(t)):   # main phase restarts its clock at 0: make time cumulative
+        if t[i] <= t[i - 1]:
+            t[i:] += t[i - 1] - t[i] + 10.0
+    return t, m
+
+t_new, m_new = mass_wtd_traj_15(iscaic_files_15)
+t_old, m_old = mass_wtd_traj_15(sorted(glob.glob(f'{RUNS_DIR}/grey_radiation_t85_drag_zeroeq_3bar_del_flux_0.0/*_chunk_*.nc')))
+
+def drift_15(t, m, lo, hi):
+    s = (t >= lo) & (t <= hi)
+    return np.polyfit(t[s], m[s], 1)[0] * 1000
+
+print(f'new run: days {t_new[0]:.0f}-{t_new[-1]:.0f}, mass-weighted T {m_new[0]:.2f} -> {m_new[-1]:.2f} K')
+print(f'drift, days 6,000-12,000:  new (Isca-state start) {drift_15(t_new, m_new, 6000, 12000):+.3f} K/1000 d   '
+      f'old (288 K start) {drift_15(t_old, m_old, 6000, 12000):+.3f} K/1000 d')
+print(f'Isca reference, days {ti[0]:.0f}-{ti[-1]:.0f}: {mi[0]:.2f} -> {mi[-1]:.2f} K')
+
+fig, ax = plt.subplots(figsize=(9, 4.5))
+ax.plot(t_old, m_old, label='dinosaur, 288 K isothermal start')
+ax.plot(t_new, m_new, label="dinosaur, Isca's global-mean T(p) start")
+ax.plot(ti, mi, 'k', label='Isca reference')
+ax.set_xlabel('day'); ax.set_ylabel('mass-weighted global-mean T (K)'); ax.legend()
+plt.tight_layout(); plt.show()
+""")
+
+code(r"""
+# Equilibrium diagnostics over the last 2,500 days of the new run.
+ds_new = xr.open_mfdataset(iscaic_files_15[-50:], combine='by_coords')
+bnd_new = np.asarray(ds_new.attrs['boundaries'], float)
+ps_new = ds_new['surface_pressure'].mean(['lon', 'time']).compute().values
+T_new = ds_new['temperature'].mean(['lon', 'time']).transpose('level', 'lat').compute().values
+olr_n, sw_n = global_toa_15(T_new, lambda j: bnd_new * ps_new[j], ds_new.lat.values)
+print(f'TOA, last 2,500 days: OLR {olr_n:.2f}, SW abs {sw_n:.2f}, OLR - SW {olr_n - sw_n:.2f} W/m^2 (equilibrium 5.70)')
+
+p_new = logmean_centers_15(bnd_new) * float(ds_new['surface_pressure'].mean())
+gm_new = coslat_gm_15(T_new, ds_new.lat.values)
+diff_new = np.array([on_15(p_new, gm_new, p) for p in p_i]) - i3
+diff_old = cols_15['dinosaur 3D - Isca 3D']
+print(f'global-mean T(p) RMS vs Isca 3D: new {np.sqrt(np.mean(diff_new**2)):.2f} K   (old 288 K-start run: {np.sqrt(np.mean(diff_old**2)):.2f} K)')
+
+# zonal-mean T field vs Isca (same Gaussian latitudes at T85)
+zm_i_on_new = np.stack([on_15(p_i, T_i3[:, k], p_new) for k in range(T_i3.shape[1])], 1)
+mask = (p_new >= p_i.min()) & (p_new <= p_i.max())
+dz_new = (T_new - zm_i_on_new)[mask]
+print(f'zonal-mean T field vs Isca: RMS {np.sqrt(np.mean(dz_new**2)):.2f} K, max |diff| {np.abs(dz_new).max():.2f} K')
+
+# winds / KE
+u_new = ds_new['u'].mean(['lon', 'time']).transpose('level', 'lat').compute().values
+u_isca = ids_15['ucomp'].mean(['lon', 'time']).compute().values
+ke_new = float((0.5 * (ds_new['u']**2 + ds_new['v']**2)).mean(['lon', 'lat', 'level', 'time']).compute())
+ke_isca = float(coslat_weighted_mean_13(0.5 * (ids_15['ucomp']**2 + ids_15['vcomp']**2)).mean('pfull').mean('time').compute())
+print(f'domain-mean KE: new {ke_new:.0f} J/kg, Isca {ke_isca:.0f} J/kg  (old 288 K-start run: 253);  '
+      f'max|zonal-mean u|: new {np.abs(u_new).max():.0f}, Isca {np.abs(u_isca).max():.0f} m/s')
+
+fig, ax = plt.subplots(figsize=(6.5, 6))
+ax.plot(diff_old, p_i / 1e5, marker='s', ms=3, label='old: 288 K start, day ~25,000')
+ax.plot(diff_new, p_i / 1e5, marker='o', ms=3, label="new: Isca-state start, last 2,500 d")
+ax.axvline(0, color='k', lw=0.6); ax.set_yscale('log'); ax.invert_yaxis()
+ax.set_xlabel('dinosaur - Isca, global-mean T (K)'); ax.set_ylabel('pressure (bar)'); ax.legend(fontsize=8)
+plt.tight_layout(); plt.show()
+
+fig, axes = plt.subplots(2, 3, figsize=(16, 10))
+vt = (min(T_new.min(), T_i3.min()), max(T_new.max(), T_i3.max()))
+vd = np.abs(dz_new).max()
+lat_n = ds_new.lat.values
+for ax, f, title in [(axes[0, 0], T_new, 'dinosaur T, Isca-state start'), (axes[0, 1], zm_i_on_new, 'Isca T')]:
+    c = ax.contourf(lat_n, p_new / 1e5, f, levels=np.linspace(*vt, 25), cmap='inferno'); plt.colorbar(c, ax=ax); ax.set_title(title)
+c = axes[0, 2].contourf(lat_n, p_new[mask] / 1e5, dz_new, levels=np.linspace(-vd, vd, 25), cmap='RdBu_r')
+plt.colorbar(c, ax=axes[0, 2]); axes[0, 2].set_title('dinosaur - Isca (K)')
+vu = max(np.abs(u_new).max(), np.abs(u_isca).max())
+u_i_on_new = np.stack([on_15(p_i, u_isca[:, k], p_new) for k in range(u_isca.shape[1])], 1)
+for ax, f, title in [(axes[1, 0], u_new, 'dinosaur zonal-mean u'), (axes[1, 1], u_i_on_new, 'Isca zonal-mean u'),
+                     (axes[1, 2], (u_new - u_i_on_new), 'dinosaur - Isca u (m/s)')]:
+    c = ax.contourf(lat_n, p_new / 1e5, f, levels=np.linspace(-vu, vu, 25), cmap='RdBu_r'); plt.colorbar(c, ax=ax); ax.set_title(title)
+for ax in axes.flat:
+    ax.set_yscale('log'); ax.invert_yaxis(); ax.set_xlabel('lat'); ax.set_ylabel('pressure (bar)')
+plt.tight_layout(); plt.show()
 """)
 
 nb['cells'] = cells
