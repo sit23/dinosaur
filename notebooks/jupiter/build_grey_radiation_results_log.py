@@ -1943,6 +1943,245 @@ tight 9.5-9.6K band regardless of drag configuration -- reinforcing that
 the temperature bias is not a drag question at all.
 """)
 
+md(r"""
+## 15. The T85 temperature gap is dominated by dinosaur's spin-up (2026-11-05)
+
+Every temperature comparison in sections 9-14 found dinosaur ~9-10 K
+warmer than Isca throughout the column, almost regardless of filter,
+diffusion or drag. The column-model work (`column_model_results_log.ipynb`,
+sections 11-14) has since shown the two codebases' physics agree to within
+~1 K in radiative-convective equilibrium. This section explains the 3D gap
+instead as incomplete equilibration of dinosaur's runs.
+
+**The two models start from different initial conditions** (checked in
+the run configs, not from memory):
+
+- dinosaur, every T85/T170 grey-radiation driver: `jgu.initial_state` →
+  `dinosaur.primitive_equations_states.isothermal_rest_atmosphere`, default
+  `tref = 288 K`, isothermal, at rest.
+- Isca reference (`isca_data_intel/small_giant_planet_t85_low_diss_consv_energy_del_flux_0.0`):
+  `run0001/input.nml` sets `ic_from_external_file_nml: file_name =
+  'INPUT/col_240_0.0.nc'`, i.e. `Isca/exp/moist_giant_planet/column_version/
+  mk4/int_flux_sweep/lw_int_flux/input/col_240_0.0.nc`, segment 240 of an
+  already spun-up column run (mass-weighted mean 185.6 K).
+""")
+
+code(r"""
+def isca_matched_boundaries_15(n, h):
+    b = np.zeros(n + 1); b[n] = 1.0
+    for i in range(1, n):
+        b[i] = np.exp(-h * (n - i) / n)
+    return b
+
+def logmean_centers_15(bnd):
+    pc = np.empty(len(bnd) - 1)
+    pc[0] = bnd[1] / np.e
+    pc[1:] = (bnd[2:] - bnd[1:-1]) / np.log(bnd[2:] / bnd[1:-1])
+    return pc
+
+def coslat_gm_15(zm, lat):
+    w = np.cos(np.deg2rad(lat))
+    return (zm * w[None, :]).sum(1) / w.sum()
+
+def mass_weighted_15(gm, bnd):
+    return float((gm * np.diff(bnd)).sum())
+
+# dinosaur's own trajectory, zero_eq_drag=True and no-drag runs
+traj_15 = {}
+for name in ['grey_radiation_t85_drag_zeroeq_3bar_del_flux_0.0', 'grey_radiation_t85_3bar_1000day']:
+    files = sorted(glob.glob(f'{RUNS_DIR}/{name}/*_chunk_*.nc'))
+    t, m = [], []
+    for f in files[::10] + [files[-1]]:
+        d = xr.open_dataset(f)
+        bnd = np.asarray(d.attrs['boundaries'], float)
+        gm = coslat_gm_15(d['temperature'].mean('lon').values[-1], d.lat.values)
+        t.append(float(d.time.values[-1])); m.append(mass_weighted_15(gm, bnd)); d.close()
+    traj_15[name] = (np.array(t), np.array(m))
+
+# Isca reference trajectory
+ISCA_REF_15 = '/home/links/sit204/isca_data_intel/small_giant_planet_t85_low_diss_consv_energy_del_flux_0.0'
+ti, mi = [], []
+for r in list(range(1, 151, 5)) + [150]:
+    d = xr.open_dataset(f'{ISCA_REF_15}/run{r:04d}/atmos_3monthly.nc', decode_times=False)
+    bk = np.atleast_2d(d['bk'].values)[0]
+    gm = coslat_gm_15(d['temp'].isel(time=-1).mean('lon').values, d.lat.values)
+    ti.append(float(d.time.values[-1])); mi.append(mass_weighted_15(gm, bk)); d.close()
+
+fig, ax = plt.subplots(figsize=(9, 4.5))
+for name, (t, m) in traj_15.items():
+    ax.plot(t, m, label='dinosaur ' + ('drag (zero_eq_drag=True)' if 'drag' in name else 'no drag'))
+ax.plot(ti, mi, 'k', label='Isca reference')
+ax.set_xlabel('day'); ax.set_ylabel('mass-weighted global-mean T (K)')
+ax.set_title('Spin-up: dinosaur from 288 K isothermal, Isca from its spun-up column state')
+ax.legend(); plt.tight_layout(); plt.show()
+
+t, m = traj_15['grey_radiation_t85_drag_zeroeq_3bar_del_flux_0.0']
+s = t >= 22000
+print(f'dinosaur drift, days 22,000-25,000: {np.polyfit(t[s], m[s], 1)[0] * 1000:.2f} K / 1000 days')
+print(f'dinosaur at day {t[-1]:.0f}: {m[-1]:.2f} K;  Isca at day {ti[-1]:.0f}: {mi[-1]:.2f} K')
+""")
+
+md(r"""
+Dinosaur cools steadily from 288 K and is still drifting about
+$-1$ K per 1000 days at the end of the run. Isca starts at its spun-up
+state and stays within ~0.4 K of it for 27,000 days.
+
+**Top-of-atmosphere balance confirms it.** In equilibrium, global-mean
+OLR minus absorbed shortwave must equal the 5.7 W/m$^2$ internal flux.
+Below, OLR and absorbed SW are recomputed offline from each saved
+zonal-mean state with the Schneider & Liu two-stream formulas (proven
+identical between the codebases in the column notebook, sections 10c and
+12a). The offline OLR for Isca reproduces Isca's own `olr` diagnostic,
+which validates the calculation.
+""")
+
+code(r"""
+STEFAN_15 = 5.670374e-8
+_g = 1 - 2 * 0.398
+_ss, _sa = np.sqrt(1 - _g * 0.8), np.sqrt(1 - 0.8)
+GP_ALB_15, GA_15 = (_ss - _sa) / (_ss + _sa), 2 * _sa * _ss
+
+def toa_15(T, ph, lat_deg, F_int=5.7):
+    ins = (50.7 / np.pi) * np.cos(np.deg2rad(lat_deg))
+    sw_down = ins * (1 - GP_ALB_15) * np.exp(-GA_15 * 3.0 * ph / 3e5)
+    tau = 80.0 * (ph / 3e5) ** 2
+    b = STEFAN_15 * T ** 4
+    n = len(T)
+    ld = np.zeros(n + 1)
+    for k in range(n):
+        dt = tau[k + 1] - tau[k]
+        ld[k + 1] = 2 * b[k] * dt / (2 + dt) + ld[k] * (2 - dt) / (2 + dt)
+    lu = np.zeros(n + 1)
+    lu[n] = ld[n] + sw_down[n] + F_int
+    for k in range(n - 1, -1, -1):
+        dt = tau[k] - tau[k + 1]
+        lu[k] = -2 * b[k] * dt / (2 - dt) + lu[k + 1] * (2 + dt) / (2 - dt)
+    return lu[0], sw_down[0]
+
+def global_toa_15(Tzm, ph_of_lat, lat):
+    w = np.cos(np.deg2rad(lat))
+    vals = np.array([toa_15(Tzm[:, j], ph_of_lat(j), lat[j]) for j in range(len(lat))])
+    return (vals * w[:, None]).sum(0) / w.sum()
+
+rows_15 = []
+ds_dz = xr.open_mfdataset(sorted(glob.glob(f'{RUNS_DIR}/grey_radiation_t85_drag_zeroeq_3bar_del_flux_0.0/*_chunk_*.nc'))[-50:], combine='by_coords')
+bnd_dz = np.asarray(ds_dz.attrs['boundaries'], float)
+ps_dz = ds_dz['surface_pressure'].mean(['lon', 'time']).compute().values
+T_dz = ds_dz['temperature'].mean(['lon', 'time']).transpose('level', 'lat').compute().values
+rows_15.append(('dinosaur 3D, drag, days 22,510-25,000', *global_toa_15(T_dz, lambda j: bnd_dz * ps_dz[j], ds_dz.lat.values)))
+
+T_dcol = np.load('analysis_data/dinosaur_column_CONV_full_ISCA_GRID_dt43200s_500000days.npz')['final_temperature']
+rows_15.append(('dinosaur column RCE (Isca grid)', *global_toa_15(T_dcol, lambda j: isca_matched_boundaries_15(40, 4.5) * 3e5, ds_dz.lat.values)))
+
+ids_15 = xr.open_mfdataset([f'{ISCA_REF_15}/run{i:04d}/atmos_3monthly.nc' for i in range(141, 151)], combine='by_coords', decode_times=False)
+bk_15 = np.atleast_2d(ids_15['bk'].values)[0]
+ps_i = ids_15['ps'].mean(['lon', 'time']).compute().values
+T_i3 = ids_15['temp'].mean(['lon', 'time']).compute().values
+rows_15.append(('Isca 3D reference, days 25,245-26,955', *global_toa_15(T_i3, lambda j: bk_15 * ps_i[j], ids_15.lat.values)))
+w_i = np.cos(np.deg2rad(ids_15.lat.values))
+olr_diag_15 = float((ids_15['olr'].mean(['lon', 'time']).values * w_i).sum() / w_i.sum())
+
+icol_15 = xr.open_dataset('/home/links/sit204/isca_data_column_radonly/dry_giant_planet_column_convection_full_FIXED_small_planet/run0556/atmos_3monthly.nc', decode_times=False)
+rows_15.append(('Isca column RCE', *global_toa_15(icol_15['temp'].isel(time=-1).mean('lon').values, lambda j: icol_15.phalf.values * 100, icol_15.lat.values)))
+
+print(f"{'state':40s} {'OLR':>7} {'SW abs':>7} {'OLR-SW':>7}   (equilibrium: 5.70)")
+for r, olr, sw in rows_15:
+    print(f'{r:40s} {olr:7.2f} {sw:7.2f} {olr - sw:7.2f}')
+print(f"Isca's own olr diagnostic, same window: {olr_diag_15:.2f} W/m^2")
+""")
+
+md(r"""
+Isca 3D and both column RCEs sit at the 5.7 W/m$^2$ equilibrium value.
+Dinosaur 3D still loses ~4.3 W/m$^2$ more than it should, which is the
+cooling seen in the trajectory above.
+
+**Each model against its own column RCE** (global-mean $T(p)$, on Isca's
+3D `pfull` levels, log-mean pressure labels throughout):
+""")
+
+code(r"""
+def on_15(p_src, f, p_tgt):
+    o = np.argsort(p_src)
+    return np.interp(np.log(p_tgt), np.log(p_src[o]), f[o])
+
+p_d3 = logmean_centers_15(bnd_dz) * float(ds_dz['surface_pressure'].mean())
+d3 = coslat_gm_15(T_dz, ds_dz.lat.values)
+p_dc = logmean_centers_15(isca_matched_boundaries_15(40, 4.5)) * 3e5
+dc = coslat_gm_15(T_dcol, ds_dz.lat.values)
+p_i = ids_15.pfull.values * 100
+i3 = coslat_gm_15(T_i3, ids_15.lat.values)
+p_ic = icol_15.pfull.values * 100
+ic = coslat_gm_15(icol_15['temp'].isel(time=-1).mean('lon').values, icol_15.lat.values)
+
+cols_15 = {
+    'dinosaur 3D - dinosaur column': np.array([on_15(p_d3, d3, p) - on_15(p_dc, dc, p) for p in p_i]),
+    'Isca 3D - Isca column': i3 - np.array([on_15(p_ic, ic, p) for p in p_i]),
+    'dinosaur column - Isca column': np.array([on_15(p_dc, dc, p) - on_15(p_ic, ic, p) for p in p_i]),
+    'dinosaur 3D - Isca 3D': np.array([on_15(p_d3, d3, p) for p in p_i]) - i3,
+}
+fig, ax = plt.subplots(figsize=(7, 6))
+for k, v in cols_15.items():
+    ax.plot(v, p_i / 1e5, marker='o', ms=3, label=f'{k} (RMS {np.sqrt(np.mean(v**2)):.2f} K)')
+ax.axvline(0, color='k', lw=0.6)
+ax.set_yscale('log'); ax.invert_yaxis()
+ax.set_xlabel('temperature difference (K)'); ax.set_ylabel('pressure (bar)')
+ax.legend(fontsize=8); plt.tight_layout(); plt.show()
+""")
+
+md(r"""
+Isca's 3D state sits within ~1.2 K of its own column RCE, and the two
+column RCEs agree to ~0.95 K. Dinosaur's 3D state is ~10.6 K warmer than
+its own column RCE at every level, which accounts for nearly all of the
+~9.7 K dinosaur-minus-Isca 3D gap.
+
+**What this does and does not establish.** The 3D temperature gap is
+*dominated by non-equilibration*; the end state needs a run. An
+exponential fit to dinosaur's cooling is not a reliable substitute: its
+asymptote depends strongly on the fitting window (starting the window at
+day 5,000/10,000/15,000/18,000 gives 186.2/184.5/178.7/172.5 K, with the
+e-folding time growing from 11,900 to 23,300 days), so the decay is slower
+than exponential and no extrapolated end state is quoted here.
+
+**Earlier comparisons this affects** (not rerun yet; read their
+temperature results as "dinosaur not yet in equilibrium"):
+
+- Sections 9-14 here: every T85 dinosaur-vs-Isca temperature number
+  (no-drag ~10.2 K, vertical diffusion, exponential-cutoff filters, drag
+  `zero_eq_drag=True` 9.6 K and `=False` 9.5 K). Wind/KE comparisons are
+  probably less affected but also come from not-yet-equilibrated states.
+- The T170 runs (no-drag crash at day 11,600; drag run to day 25,000):
+  same 288 K start, so their temperatures are equally unequilibrated. The
+  T170 kinetic-energy runaway is a separate issue and is not explained by
+  this.
+- `presentation/summary_slides.tex`: the grey-radiation temperature-gap
+  slides.
+- Not affected: the column-model comparisons (each column was run to a
+  verified equilibrium) and the Lian-Showman dycore comparisons (Newtonian
+  relaxation, short adjustment timescale).
+
+**Next step: start dinosaur from Isca's spun-up state.**
+`run_grey_radiation_t85_drag_zeroeq_iscaIC.py` reruns the T85 drag case on
+Isca's vertical grid, starting from Isca's own `col_240_0.0.nc`. Using
+Isca's state rather than dinosaur's own column RCE costs nothing in
+fairness: the two column RCEs are within 0.95 K of each other.
+
+Two attempts were needed. Starting from rest with the file's full
+zonal-mean field (strong equator-pole gradient, no balancing winds) blew
+up within 20-30 days, at dt = 10 min and at 2.5 min, with winds near
+400 m/s. Isca survives that same start because of damping dinosaur does
+not have: a 0.5-day Rayleigh sponge above 0.16 bar and vertical
+diffusion. The run therefore starts from the file's cos(lat)-weighted
+**global-mean** $T(p)$, horizontally uniform like the old 288 K start (which
+was always stable), but with the right vertical structure and energy
+content. The meridional structure then develops from the radiation. So
+this is a same-global-mean-state comparison, not an identical-field one.
+
+A 300-day test of that start (dt = 10 min) began essentially in balance:
+OLR - SW = 5.93 W/m$^2$ against 5.70, mass-weighted mean 185.5 K (Isca
+185.1-185.6 K), drift between -0.04 and -0.14 K per 1000 days, maximum
+wind below 30 m/s. It was then continued to 12,000 days; results follow.
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/grey_radiation_results_log.ipynb', 'w') as f:
