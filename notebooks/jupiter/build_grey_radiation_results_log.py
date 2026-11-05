@@ -1629,6 +1629,320 @@ vertical-grid mismatch remains the most promising lead for that part of
 the gap.
 """)
 
+md(r"""
+## 13. A missing drag term: does dinosaur need Isca's near-surface Rayleigh drag?
+
+Found while investigating why dinosaur's grey-radiation winds/KE
+consistently run well above Isca's throughout this project: dinosaur's
+`'grey_radiation'` equations list (`jupiter_gcm_utils.build_model_equations`)
+is `[primitive, radiation, convection]` only -- no drag or sponge term of
+any kind. Isca's actual reference, by contrast, uses *two* -- a
+latitude-independent top wave-absorbing sponge (`damping_driver_nml`, not
+physically motivated, not ported) and a near-surface Rayleigh drag
+(`rayleigh_bottom_drag_nml`) with a genuine physical equatorial on/off
+distinction, which *is* the candidate worth testing directly.
+
+Ported as `dinosaur.rayleigh_bottom_drag.RayleighBottomDrag` -- same
+sigma-ramped vertical structure as dinosaur's own existing
+`held_suarez.HeldSuarezForcingSigma.kv()`, plus Isca's exact latitude step
+function (`zero_eq_drag`: drag off within $\arccos(0.84)=32.86^\circ$ of the
+equator, on at a 10-day timescale poleward of that) and energy-conserving
+frictional heating. Verified with 6 unit tests (including a genuine global
+energy-conservation check) and a 500-day smoke test before committing to
+full runs -- see that module's docstring for full detail.
+
+This section: dinosaur + drag (`zero_eq_drag=True`, matching Isca's actual
+reference exactly) vs. the no-drag baseline and Isca's reference itself.
+The complementary `zero_eq_drag=False` comparison (both codebases) is a
+separate, still-running pair of experiments -- added to this section once
+available.
+""")
+
+code(r"""
+import os
+
+def load_dino_tail_13(name, n=50):
+    files = sorted(glob.glob(f'{RUNS_DIR}/{name}/*_chunk_*.nc'))[-n:]
+    return xr.open_mfdataset(files, combine='by_coords').sortby('time')
+
+def load_isca_tail_13(base_dir, n_runs=10, total_runs=150):
+    files = [f'{base_dir}/run{i:04d}/atmos_3monthly.nc' for i in range(total_runs - n_runs + 1, total_runs + 1)]
+    files = [f for f in files if os.path.exists(f)]
+    return xr.open_mfdataset(files, combine='by_coords', decode_times=False)
+
+nodrag_13 = load_dino_tail_13('grey_radiation_t85_3bar_1000day')
+drag_zeroeq_13 = load_dino_tail_13('grey_radiation_t85_drag_zeroeq_3bar_del_flux_0.0')
+isca_13 = load_isca_tail_13(isca_dir_9)  # same reference dir as section 9.
+print('no-drag day range:', float(nodrag_13.time.min()), '-', float(nodrag_13.time.max()))
+print('drag(zero_eq_drag=True) day range:', float(drag_zeroeq_13.time.min()), '-', float(drag_zeroeq_13.time.max()))
+print('Isca day range:', float(isca_13.time.min()), '-', float(isca_13.time.max()))
+
+def coslat_weighted_mean_13(da, lat_name='lat'):
+    w = np.cos(np.deg2rad(da[lat_name]))
+    return da.weighted(w).mean(dim=[lat_name, 'lon'])
+
+def dino_global_mean_Tp_13(ds):
+    ps_mean = float(ds['surface_pressure'].mean())
+    p_hpa = ds['level'].values * ps_mean / 100.0
+    t_zt = coslat_weighted_mean_13(ds['temperature']).mean(dim='time').compute()
+    return p_hpa, t_zt.values, ps_mean
+
+def isca_global_mean_Tp_13(ds):
+    p_hpa = ds['pfull'].values
+    t_zt = coslat_weighted_mean_13(ds['temp'], lat_name='lat').mean(dim='time').compute()
+    return p_hpa, t_zt.values, float(ds['ps'].mean())
+
+def rms_vs_isca_13(p_dino, t_dino, p_isca, t_isca):
+    order = np.argsort(p_isca)
+    p_isca_s, t_isca_s = p_isca[order], t_isca[order]
+    lo, hi = p_isca_s.min(), p_isca_s.max()
+    mask = (p_dino >= lo) & (p_dino <= hi)
+    t_isca_interp = np.interp(p_dino[mask], p_isca_s, t_isca_s)
+    diff = t_dino[mask] - t_isca_interp
+    return float(np.sqrt(np.mean(diff**2))), p_dino[mask], diff
+
+def ke_stats_dino_13(ds):
+    ke = (0.5*(ds['u']**2+ds['v']**2)).mean(['lon', 'lat', 'level']).compute()
+    maxu = float(np.abs(ds['u']).max().compute())
+    return float(ke.mean()), maxu
+
+def ke_stats_isca_13(ds):
+    ke = 0.5*(ds['ucomp']**2+ds['vcomp']**2)
+    ke_mean = float(coslat_weighted_mean_13(ke).mean('pfull').mean('time').compute())
+    maxu = float(np.abs(ds['ucomp']).max().compute())
+    return ke_mean, maxu
+
+p_nd_13, t_nd_13, ps_nd_13 = dino_global_mean_Tp_13(nodrag_13)
+p_dz_13, t_dz_13, ps_dz_13 = dino_global_mean_Tp_13(drag_zeroeq_13)
+p_is_13, t_is_13, ps_is_13 = isca_global_mean_Tp_13(isca_13)
+
+rms_nd_13, pm_nd_13, diff_nd_13 = rms_vs_isca_13(p_nd_13, t_nd_13, p_is_13, t_is_13)
+rms_dz_13, pm_dz_13, diff_dz_13 = rms_vs_isca_13(p_dz_13, t_dz_13, p_is_13, t_is_13)
+
+ke_nd_13, maxu_nd_13 = ke_stats_dino_13(nodrag_13)
+ke_dz_13, maxu_dz_13 = ke_stats_dino_13(drag_zeroeq_13)
+ke_is_13, maxu_is_13 = ke_stats_isca_13(isca_13)
+
+print()
+print(f'domain-mean KE -- no-drag: {ke_nd_13:.1f}   drag(zero_eq_drag=True): {ke_dz_13:.1f}   Isca: {ke_is_13:.1f}')
+print(f'max|u|          -- no-drag: {maxu_nd_13:.1f}   drag(zero_eq_drag=True): {maxu_dz_13:.1f}   Isca: {maxu_is_13:.1f}')
+print(f'RMS T vs Isca   -- no-drag: {rms_nd_13:.3f}K   drag(zero_eq_drag=True): {rms_dz_13:.3f}K'
+      f'  ({100*(1-rms_dz_13/rms_nd_13):.1f}% better)')
+""")
+
+md(r"""
+**KE and max wind both move dramatically toward Isca; global-mean
+temperature barely moves.** Domain-mean KE drops from 1052 (no drag) to
+253 with drag -- remarkably close to Isca's own 293 -- and max wind from
+130 to 92 (Isca: 81). But the temperature RMS only improves modestly,
+10.15K $\to$ 9.62K ($\sim$5%) -- the same pattern already seen for both
+vertical diffusion (section 9) and the spectral filter (section 11):
+circulation-focused fixes move the wind/KE gap a lot, but barely touch
+the temperature bias, which stays large and pervasive (5-14K throughout
+the whole column, see below) regardless.
+""")
+
+code(r"""
+fig, axes = plt.subplots(1, 2, figsize=(12, 7))
+axes[0].plot(t_nd_13, p_nd_13/1000, marker='s', ms=3, label='dinosaur, no drag')
+axes[0].plot(t_dz_13, p_dz_13/1000, marker='o', ms=3, label='dinosaur + drag (zero_eq_drag=True)')
+axes[0].plot(t_is_13, p_is_13/1000, marker='x', ms=4, label='Isca (reference)')
+axes[0].set_yscale('log'); axes[0].invert_yaxis()
+axes[0].set_xlabel('T (K)'); axes[0].set_ylabel('pressure (bar)')
+axes[0].set_title('Global+time-mean T(p): drag vs Isca'); axes[0].legend()
+
+axes[1].plot(diff_nd_13, pm_nd_13/1000, marker='s', ms=3, label='no-drag bias')
+axes[1].plot(diff_dz_13, pm_dz_13/1000, marker='o', ms=3, label='drag(zero_eq_drag=True) bias')
+axes[1].axvline(0, color='k', lw=0.8)
+axes[1].set_yscale('log'); axes[1].invert_yaxis()
+axes[1].set_xlabel('dinosaur - Isca (K)'); axes[1].set_ylabel('pressure (bar)')
+axes[1].set_title('Warm bias vs Isca, by level'); axes[1].legend()
+plt.tight_layout()
+plt.show()
+""")
+
+code(r"""
+# Latitude-resolved zonal-mean u, all three -- does drag change the *spatial*
+# wind structure, not just the aggregate KE/max-wind numbers above?
+u_nd_zm_13 = nodrag_13['u'].mean(['lon', 'time']).compute()
+u_dz_zm_13 = drag_zeroeq_13['u'].mean(['lon', 'time']).compute()
+u_isca_zm_13 = isca_13['ucomp'].mean(['lon', 'time']).compute()
+
+fig, axes = plt.subplots(1, 3, figsize=(16, 6))
+vmax_13 = max(float(np.abs(u_nd_zm_13).max()), float(np.abs(u_dz_zm_13).max()),
+              float(np.abs(u_isca_zm_13).max()))
+panels_13 = [
+    (axes[0], nodrag_13.lat.values, p_nd_13/1000, u_nd_zm_13, 'dinosaur, no drag'),
+    (axes[1], drag_zeroeq_13.lat.values, p_dz_13/1000, u_dz_zm_13, 'dinosaur + drag (zero_eq_drag=True)'),
+    (axes[2], isca_13.lat.values, p_is_13/1000, u_isca_zm_13, 'Isca (reference)'),
+]
+for ax, lat, p, u, title in panels_13:
+    c = ax.contourf(lat, p, u.values, levels=np.linspace(-vmax_13, vmax_13, 25), cmap='RdBu_r')
+    ax.set_yscale('log'); ax.invert_yaxis(); ax.set_title(title)
+    ax.set_xlabel('lat'); ax.set_ylabel('pressure (bar)')
+    plt.colorbar(c, ax=ax)
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+**A real, visually clear structural fix, not just a smaller aggregate
+number.** The no-drag baseline has, alongside the equatorial jet, strong
+*spurious* prograde jets around $\pm50$-$75^\circ$ latitude extending
+through most of the column -- structure that simply doesn't exist in
+Isca's reference (which shows only the confined equatorial jet, essentially
+flat elsewhere). With drag on, those off-equatorial jets are dramatically
+suppressed (from $>65$-130 m/s down to mostly $<30$ m/s, confined near the
+very top) -- exactly the latitude band `zero_eq_drag` targets. The
+equatorial jet itself remains dinosaur's dominant feature in both cases,
+similar in strength, but extends higher into the column than Isca's own
+(which stays fairly confined to $\sim$0.3-3 bar) -- the one remaining
+visible structural difference.
+
+**Working read so far**: the missing drag term explains a real, substantial
+part of the wind/circulation gap -- both in aggregate (KE, max wind) and in
+spatial structure (eliminating jets Isca's dynamics simply doesn't produce)
+-- but not the temperature bias, which appears to have a different,
+still-unresolved cause (most likely still the vertical-grid mismatch
+identified in the column-model work). The `zero_eq_drag=False` comparison
+and the T170 drag retry (testing whether the same fix also prevents T170's
+NaN crash) are still in progress as of this write-up.
+""")
+
+md(r"""
+## 14. The `zero_eq_drag=False` matched pair: drag everywhere, both codebases
+
+Section 13 tested `zero_eq_drag=True` (Isca's actual setting) against Isca's
+actual reference. This section is the complementary, fully-matched
+comparison: dinosaur and Isca *both* run with the near-surface Rayleigh drag
+applied uniformly at all latitudes, including the equator (`kf=1/(10 day)`,
+`sigma_b=0.85`, `zero_eq_drag=False` on both sides -- Isca's new
+`shallow_sweep_small_planet_dynamics_drag_full.py`, an exact copy of the
+reference driver with only that one namelist flag flipped). Completed
+2026-09-27, 27,000 days, zero errors.
+
+**Correction, found while preparing this section**: an earlier verbal
+report claimed dinosaur's `zero_eq_drag=False` KE (37) contrasted with
+"Isca's own `zero_eq_drag=False` KE of 482" -- that 482 figure was wrong,
+actually from the unrelated section-12 filter-family experiment
+(`resolution_dependent` vs `exponential_cutoff`), cited from memory rather
+than checked against this run's actual output. Caught once this run's real
+number came in -- see below.
+""")
+
+code(r"""
+ISCA_DRAG_FULL_DIR_14 = '/home/links/sit204/isca_data_drag_full/small_giant_planet_t85_low_diss_consv_energy_drag_full_del_flux_0.0'
+
+dino_full_14 = load_dino_tail_13('grey_radiation_t85_drag_full_3bar_del_flux_0.0')
+isca_full_14 = load_isca_tail_13(ISCA_DRAG_FULL_DIR_14)
+print('dinosaur zero_eq_drag=False day range:', float(dino_full_14.time.min()), '-', float(dino_full_14.time.max()))
+print('Isca zero_eq_drag=False day range:', float(isca_full_14.time.min()), '-', float(isca_full_14.time.max()))
+
+p_df_14, t_df_14, ps_df_14 = dino_global_mean_Tp_13(dino_full_14)
+p_if_14, t_if_14, ps_if_14 = isca_global_mean_Tp_13(isca_full_14)
+rms_df_14, pm_df_14, diff_df_14 = rms_vs_isca_13(p_df_14, t_df_14, p_if_14, t_if_14)
+rms_df_vs_ref_14, _, _ = rms_vs_isca_13(p_df_14, t_df_14, p_is_13, t_is_13)  # vs section 13's Isca reference (zero_eq_drag=True)
+
+ke_df_14, maxu_df_14 = ke_stats_dino_13(dino_full_14)
+ke_if_14, maxu_if_14 = ke_stats_isca_13(isca_full_14)
+
+print()
+print(f'domain-mean KE -- dinosaur: {ke_df_14:.1f}   Isca: {ke_if_14:.1f}')
+print(f'max|u|          -- dinosaur: {maxu_df_14:.1f}   Isca: {maxu_if_14:.1f}')
+print(f'RMS T vs matched Isca zero_eq_drag=False counterpart: {rms_df_14:.3f}K')
+print(f'RMS T vs Isca REFERENCE (zero_eq_drag=True): {rms_df_vs_ref_14:.3f}K')
+print()
+print('For context, the zero_eq_drag=True pair (section 13): dinosaur KE=253, Isca KE=293')
+print("Relative change vs each codebase's own zero_eq_drag=True case:")
+print(f'  dinosaur: {ke_dz_13:.0f} -> {ke_df_14:.1f}  ({100*(ke_df_14/ke_dz_13-1):.0f}%)')
+print(f'  Isca:     {ke_is_13:.0f} -> {ke_if_14:.1f}  ({100*(ke_if_14/ke_is_13-1):.0f}%)')
+""")
+
+md(r"""
+**Both codebases suppress KE dramatically, and in the same direction --
+no asymmetry.** dinosaur: 253$\to$37 ($\sim$85% further down from its own
+`zero_eq_drag=True` case); Isca: 293$\to$9.4 ($\sim$97% down). Isca
+suppresses *more* in relative terms, so dinosaur's absolute KE (37) ends up
+$\sim$4x Isca's (9.4) in this variant -- a real, if secondary, mismatch --
+but the direction and general character of the response (equatorial drag
+crushes the circulation almost entirely) is shared. Temperature RMS is
+essentially unchanged from the `zero_eq_drag=True` case (9.47K vs 9.62K) --
+consistent with every other finding in this investigation: circulation
+-focused changes don't move the temperature bias.
+""")
+
+code(r"""
+fig, axes = plt.subplots(1, 2, figsize=(12, 7))
+axes[0].plot(t_df_14, p_df_14/1000, marker='o', ms=3, label='dinosaur, zero_eq_drag=False')
+axes[0].plot(t_if_14, p_if_14/1000, marker='x', ms=4, label='Isca, zero_eq_drag=False')
+axes[0].plot(t_is_13, p_is_13/1000, marker='+', ms=5, label='Isca reference (zero_eq_drag=True)')
+axes[0].set_yscale('log'); axes[0].invert_yaxis()
+axes[0].set_xlabel('T (K)'); axes[0].set_ylabel('pressure (bar)')
+axes[0].set_title('Global+time-mean T(p): zero_eq_drag=False pair'); axes[0].legend()
+
+axes[1].plot(diff_df_14, pm_df_14/1000, marker='o', ms=3, label='dinosaur vs its own Isca counterpart')
+axes[1].axvline(0, color='k', lw=0.8)
+axes[1].set_yscale('log'); axes[1].invert_yaxis()
+axes[1].set_xlabel('dinosaur - Isca (K)'); axes[1].set_ylabel('pressure (bar)')
+axes[1].set_title('Warm bias vs Isca, by level'); axes[1].legend()
+plt.tight_layout()
+plt.show()
+""")
+
+code(r"""
+# Latitude-resolved zonal-mean u: is the KE-suppression story as clean
+# structurally as the aggregate numbers suggest?
+u_df_zm_14 = dino_full_14['u'].mean(['lon', 'time']).compute()
+u_if_zm_14 = isca_full_14['ucomp'].mean(['lon', 'time']).compute()
+
+fig, axes = plt.subplots(1, 2, figsize=(11, 6))
+vmax_14 = max(float(np.abs(u_df_zm_14).max()), float(np.abs(u_if_zm_14).max()))
+c1 = axes[0].contourf(dino_full_14.lat.values, p_df_14/1000, u_df_zm_14.values,
+                       levels=np.linspace(-vmax_14, vmax_14, 25), cmap='RdBu_r')
+axes[0].set_yscale('log'); axes[0].invert_yaxis(); axes[0].set_title('dinosaur, zero_eq_drag=False')
+axes[0].set_xlabel('lat'); axes[0].set_ylabel('pressure (bar)')
+plt.colorbar(c1, ax=axes[0])
+c2 = axes[1].contourf(isca_full_14.lat.values, p_if_14/1000, u_if_zm_14.values,
+                       levels=np.linspace(-vmax_14, vmax_14, 25), cmap='RdBu_r')
+axes[1].set_yscale('log'); axes[1].invert_yaxis(); axes[1].set_title('Isca, zero_eq_drag=False')
+axes[1].set_xlabel('lat'); axes[1].set_ylabel('pressure (bar)')
+plt.colorbar(c2, ax=axes[1])
+plt.tight_layout()
+plt.show()
+""")
+
+md(r"""
+**Structurally more complex than the clean `zero_eq_drag=True` comparison
+-- not fully interpreted, reported honestly rather than oversimplified.**
+dinosaur *still* shows the spurious off-equatorial prograde jets near the
+top, actually a bit *stronger* there than in the `zero_eq_drag=True` case.
+This makes sense once the vertical structure is considered:
+`sigma_ramp` confines the drag to `sigma>sigma_b=0.85` (the deepest
+$\sim$15% of the column) regardless of `zero_eq_drag` -- it was never able
+to reach those upper-level jets *directly* in either variant, only suppress
+them *indirectly* via the equatorial jet's influence, and with the equator
+now also dragged, that indirect pathway is weaker too.
+
+Isca's own structure changes more fundamentally, not just uniformly
+weaker: the smooth, deep retrograde equatorial jet seen in its
+`zero_eq_drag=True` reference is replaced by a different, partially
+reversed-sign pattern near the equator. Plausibly a genuinely different
+circulation regime once the dominant equatorial jet is suppressed (e.g. a
+weaker subtropical feature becoming relatively more visible), but not
+chased down further here -- flagged as an open question rather than
+guessed at.
+
+**Net read, combining both matched pairs (sections 13 and 14)**: the
+`zero_eq_drag=True` config -- Isca's actual reference setting -- remains
+the better basis for comparison, both because it's what Isca's real
+grey-radiation runs use and because its dinosaur counterpart tracks Isca's
+KE/wind more closely (253 vs 293) than the `zero_eq_drag=False` pair does
+(37 vs 9.4, a larger relative mismatch, on top of the structural
+complexity above). Across both pairs, temperature RMS vs Isca stays in a
+tight 9.5-9.6K band regardless of drag configuration -- reinforcing that
+the temperature bias is not a drag question at all.
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/grey_radiation_results_log.ipynb', 'w') as f:
