@@ -209,12 +209,22 @@ def build_model_equations(
     orography,
     p0: 'units.Quantity',
     forcing_kwargs: dict | None = None,
+    drag_kwargs: dict | None = None,
 ):
   """Builds the `[primitive, forcing(s)]` equations list for a named model.
 
   `forcing_kwargs`, if given, are passed through to the forcing's
   constructor (in addition to `p0`) -- e.g. to override `dTy` on
   `held_suarez` without otherwise touching its canonical defaults.
+
+  `drag_kwargs` (`'grey_radiation'` only): if given, adds
+  `dinosaur.rayleigh_bottom_drag.RayleighBottomDrag` (Isca's near-surface
+  Rayleigh drag, ported -- see that module's docstring) as an extra
+  equations-list term, with these kwargs passed to its constructor -- e.g.
+  `{'zero_eq_drag': True}` for Isca's actual reference setting, or
+  `{'zero_eq_drag': False}` for the drag-everywhere variant. `None`
+  (default) omits the term entirely, exactly reproducing every existing
+  grey-radiation script's behavior (no drag of any kind).
   """
   forcing_kwargs = forcing_kwargs or {}
   primitive = dinosaur.primitive_equations.PrimitiveEquations(
@@ -261,7 +271,13 @@ def build_model_equations(
         physics_specs=physics_specs,
         reference_temperature=ref_temps,
     )
-    return [primitive, radiation, convection]
+    equations = [primitive, radiation, convection]
+    if drag_kwargs is not None:
+      drag = dinosaur.rayleigh_bottom_drag.RayleighBottomDrag(
+          coords=coords, physics_specs=physics_specs, **drag_kwargs,
+      )
+      equations.append(drag)
+    return equations
   else:
     raise ValueError(f'unknown model_name {model_name!r}')
 

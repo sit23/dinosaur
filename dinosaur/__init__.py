@@ -26,6 +26,7 @@ import dinosaur.primitive_equations
 import dinosaur.primitive_equations_states
 import dinosaur.pytree_utils
 import dinosaur.radiation
+import dinosaur.rayleigh_bottom_drag
 import dinosaur.scales
 import dinosaur.shallow_water
 import dinosaur.shallow_water_states
