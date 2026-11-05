@@ -101,6 +101,11 @@ def run_column_model(
     vert_diff_rich_crit: float = 3.0,
     vert_diff_tau_si: units_lib.Quantity = 21600.0 * units.s,
     include_vertical_diffusion: bool = True,
+    include_convection: bool = True,
+    sw_tau_0: float = 3.0,
+    vertical_override: sigma_coordinates.SigmaCoordinates | None = None,
+    initial_temperature_field_nd: jnp.ndarray | None = None,
+    tau_reference_pressure: units_lib.Quantity | None = None,
 ) -> tuple[jnp.ndarray, ColumnDiagnostics]:
   """Integrates the grey-radiation column model (radiation + convection + vertical diffusion).
 
@@ -129,21 +134,67 @@ def run_column_model(
       case and against Isca's own column-model reference run, to isolate
       how much of any radiation+convection-vs-Isca gap is actually
       attributable to the missing diffusion term specifically.
+    include_convection: if `False`, skip `dry_convection.adjustment_tendency`
+      entirely -- for a pure-radiation-only column (no convection, and pair
+      with `include_vertical_diffusion=False` for no diffusion either),
+      isolating `GiantPlanetGreyRadiation` alone across the full latitude
+      array. `True` (default) reproduces every existing call site's
+      behavior exactly (convection was previously unconditional).
+    sw_tau_0: shortwave reference optical depth (`GiantPlanetGreyRadiation`'s
+      own default is `3.0`, reproduced here). `0.0` disables all atmospheric
+      SW absorption -- every level's `sw_tau=0`, so `sw_down` is unattenuated
+      with depth and the full insolation reaches the surface boundary
+      condition unabsorbed, for isolating whether SW absorption specifically
+      (as opposed to the internal-flux boundary term) drives a comparison
+      discrepancy.
+    vertical_override: if given, use this `SigmaCoordinates` directly instead
+      of constructing one via `equidistant_log(layers, scale_heights)` --
+      for testing an alternative grid-construction formula (e.g. matching
+      Isca's exact `compute_uneven_sigma` convention) without touching the
+      shared `equidistant_log` classmethod used throughout the rest of the
+      project. `layers`/`scale_heights` are ignored when this is given.
+    initial_temperature_field_nd: if given, `[layers, n_lat]` nondimensional
+      temperature to warm-start from instead of `initial_temperature_si`'s
+      uniform isothermal profile -- for continuing an already-converged run
+      at a different `dt_si` to check for timestep-sensitivity drift, much
+      cheaper than a fresh equilibration from isothermal at the smaller dt.
+    tau_reference_pressure: if given, use this (instead of `p0`) as the
+      reference pressure in the LW/SW optical-depth formulas
+      (`tau = tau_0*(p/reference)^exponent`). Both codebases hardcode this
+      reference at 3e5 Pa *independent* of the column's own surface
+      pressure (Isca's Fortran literally writes `/3.e5` regardless of
+      `reference_sea_level_press`) -- for a shallower-domain test (`p0`
+      less than 3e5 Pa, truncating before the deep layers), this needs to
+      be set explicitly to `3e5 * units.pascal` to match that hardcoded
+      behavior and keep the optical-depth-vs-pressure relationship
+      identical to the full-depth case, rather than confoundingly
+      rescaling it to the new, shallower `p0`. Defaults to `p0` (matching
+      every existing call site's behavior, where `p0` was always 3e5 Pa
+      anyway so this was never distinguishable before).
 
   Returns:
     `(final_temperature, diagnostics)`: `final_temperature` has shape
     `[layers, n_lat]`; `diagnostics` holds saved trajectories with a leading
     `n_save` axis.
   """
-  vertical = sigma_coordinates.SigmaCoordinates.equidistant_log(
-      layers, scale_heights
-  )
+  if vertical_override is not None:
+    vertical = vertical_override
+    layers = vertical.layers
+  else:
+    vertical = sigma_coordinates.SigmaCoordinates.equidistant_log(
+        layers, scale_heights
+    )
   sigma = vertical.centers[:, np.newaxis]
   boundaries = vertical.boundaries[:, np.newaxis]
 
   p0_nd = physics_specs.nondimensionalize(p0)
   p_half = boundaries * p0_nd  # [layers + 1, n_lat], constant in time (no dynamics).
   p_full = sigma * p0_nd
+  tau_ref_nd = (
+      physics_specs.nondimensionalize(tau_reference_pressure)
+      if tau_reference_pressure is not None
+      else p0_nd
+  )
 
   g = physics_specs.g
   cp = physics_specs.Cp
@@ -156,8 +207,9 @@ def run_column_model(
   # is coupled to a spectral `State`/`CoordinateSystem` we don't want here)
   # -- the same values the full 3D `grey_radiation` runs use, since none of
   # those driver scripts override them either (see
-  # `run_grey_radiation_t85_1000day.py`).
-  sw_tau_0 = 3.0
+  # `run_grey_radiation_t85_1000day.py`). `sw_tau_0` is a function parameter
+  # (default 3.0, matching that same reproduced default) rather than hardcoded
+  # here, so callers can zero out SW absorption for a diagnostic.
   sw_tau_exponent = 1.0
   lw_tau_0 = 80.0
   lw_tau_exponent = 2.0
@@ -190,17 +242,20 @@ def run_column_model(
   dry_conv_tau = physics_specs.nondimensionalize(dry_convection_tau_si)
   vert_diff_tau = physics_specs.nondimensionalize(vert_diff_tau_si)
 
-  T0 = physics_specs.nondimensionalize(initial_temperature_si)
-  temperature_init = jnp.full((layers, lat.shape[0]), T0)
+  if initial_temperature_field_nd is not None:
+    temperature_init = initial_temperature_field_nd
+  else:
+    T0 = physics_specs.nondimensionalize(initial_temperature_si)
+    temperature_init = jnp.full((layers, lat.shape[0]), T0)
   u_zero = jnp.zeros_like(temperature_init)
 
   def radiative_convective_tendency(temperature):
     sw_down = grey_radiation.shortwave_down_flux(
-        p_half, insolation, sw_tau_0, sw_tau_exponent, p0_nd,
+        p_half, insolation, sw_tau_0, sw_tau_exponent, tau_ref_nd,
         scattering_albedo, ga_asym,
     )
     tau_lw = grey_radiation.longwave_tau(
-        p_half, lw_tau_0, lw_tau_exponent, p0_nd
+        p_half, lw_tau_0, lw_tau_exponent, tau_ref_nd
     )
     dtrans = grey_radiation.longwave_dtrans(tau_lw, method=integration_method)
     blackbody = stefan_boltzmann * temperature**4
@@ -211,13 +266,16 @@ def run_column_model(
     rad_flux = (lw_up - lw_down) + (0.0 - sw_down)
     dT_rad = grey_radiation.radiative_heating_rate(rad_flux, p_half, g, cp)
 
-    dp_half = p_half[1:] - p_half[:-1]
-    tp = dry_convection.parcel_temperature(
-        temperature, p_full, dry_convection_gamma, kappa
-    )
-    dT_conv = dry_convection.adjustment_tendency(
-        temperature, tp, dp_half, dry_conv_tau
-    )
+    if not include_convection:
+      dT_conv = jnp.zeros_like(dT_rad)
+    else:
+      dp_half = p_half[1:] - p_half[:-1]
+      tp = dry_convection.parcel_temperature(
+          temperature, p_full, dry_convection_gamma, kappa
+      )
+      dT_conv = dry_convection.adjustment_tendency(
+          temperature, tp, dp_half, dry_conv_tau
+      )
     olr = lw_up[0]
     swdn_toa = sw_down[0]
     return dT_rad, dT_conv, olr, swdn_toa
@@ -265,6 +323,102 @@ def run_column_model(
       dT_conv=dT_conv_traj,
   )
   return final_temperature, diagnostics
+
+
+def radiative_tendency_once(
+    physics_specs: units_lib.SimUnitsProtocol,
+    lat: np.ndarray,
+    layers: int,
+    scale_heights: float,
+    p0: units_lib.Quantity,
+    flux_heat_gp: units_lib.Quantity,
+    delta_int_flux: units_lib.Quantity,
+    temperature_si: units_lib.Quantity,
+    integration_method: str = 'pade',
+) -> jnp.ndarray:
+  """Evaluates `dT_rad` once on a given temperature profile -- no timestepping.
+
+  For comparing the *instantaneous* radiative tendency against Isca's own
+  `tdt_rad`+`tdt_solar` diagnostics (both evaluated on the identical input
+  profile, before either model's time-integration scheme has moved the
+  state at all) -- isolates the formula itself from any confound due to the
+  differing time-integration schemes (explicit Euler/JAX here vs. Isca's
+  leapfrog/Robert-Asselin filter), which `run_column_model`'s full
+  trajectory comparison cannot do on its own.
+
+  Duplicates the same radiation setup as `run_column_model` (same
+  hardcoded `GiantPlanetGreyRadiation.__init__` defaults, see that
+  function's own comment for why) -- deliberately, rather than factoring
+  out a shared helper, since `run_column_model`'s tendency closure also
+  captures `include_convection`/diffusion-specific state this function
+  doesn't need.
+
+  Args:
+    physics_specs, lat, layers, scale_heights, p0, flux_heat_gp,
+      delta_int_flux, integration_method: see `run_column_model`.
+    temperature_si: `[layers, n_lat]` (or broadcastable), the profile to
+      evaluate the tendency at.
+
+  Returns:
+    `dT_rad`, nondimensional (rate, not an SI quantity -- dimensionalize
+    with `physics_specs.dimensionalize(dT_rad, units.degK / units.day)`
+    or similar as needed by the caller).
+  """
+  vertical = sigma_coordinates.SigmaCoordinates.equidistant_log(
+      layers, scale_heights
+  )
+  sigma = vertical.centers[:, np.newaxis]
+  boundaries = vertical.boundaries[:, np.newaxis]
+
+  p0_nd = physics_specs.nondimensionalize(p0)
+  p_half = boundaries * p0_nd
+
+  g = physics_specs.g
+  cp = physics_specs.Cp
+  stefan_boltzmann = physics_specs.nondimensionalize(scales.STEFAN_BOLTZMANN)
+
+  sw_tau_0 = 3.0
+  sw_tau_exponent = 1.0
+  lw_tau_0 = 80.0
+  lw_tau_exponent = 2.0
+  single_scattering_albedo = 0.8
+  back_scatter = 0.398
+  surface_albedo = 0.0
+  solar_constant = 50.7 * units.W / units.m**2
+
+  g_asym = 1 - 2 * back_scatter
+  sqrt_scat = np.sqrt(1 - g_asym * single_scattering_albedo)
+  sqrt_abs = np.sqrt(1 - single_scattering_albedo)
+  scattering_albedo = (sqrt_scat - sqrt_abs) / (sqrt_scat + sqrt_abs)
+  ga_asym = 2 * sqrt_abs * sqrt_scat
+
+  solar_constant_nd = physics_specs.nondimensionalize(solar_constant)
+  insolation = (solar_constant_nd / np.pi) * np.cos(lat)
+
+  flux_profile = grey_radiation.legendre_p2_internal_flux(
+      flux_heat_gp, delta_int_flux
+  )
+  flux_heat_gp_nd = physics_specs.nondimensionalize(flux_profile(lat))
+
+  temperature = physics_specs.nondimensionalize(temperature_si)
+  temperature = jnp.broadcast_to(temperature, (layers, lat.shape[0]))
+
+  sw_down = grey_radiation.shortwave_down_flux(
+      p_half, insolation, sw_tau_0, sw_tau_exponent, p0_nd,
+      scattering_albedo, ga_asym,
+  )
+  tau_lw = grey_radiation.longwave_tau(
+      p_half, lw_tau_0, lw_tau_exponent, p0_nd
+  )
+  dtrans = grey_radiation.longwave_dtrans(tau_lw, method=integration_method)
+  blackbody = stefan_boltzmann * temperature**4
+  lw_down, lw_up = grey_radiation.longwave_fluxes(
+      blackbody, dtrans, sw_down[-1], surface_albedo,
+      internal_flux=flux_heat_gp_nd,
+  )
+  rad_flux = (lw_up - lw_down) + (0.0 - sw_down)
+  dT_rad = grey_radiation.radiative_heating_rate(rad_flux, p_half, g, cp)
+  return dT_rad
 
 
 ANALYSIS_DATA_DIR = os.path.join(
