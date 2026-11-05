@@ -102,6 +102,30 @@ class YoungReadDiffusivityTest(parameterized.TestCase):
     np.testing.assert_allclose(k_t[0, 0], expected_k_t, rtol=1e-5)
 
 
+  def test_same_diffusivity_in_si_and_nondimensional_units(self):
+    # Regression test: the Richardson-number shear floor must be passed in
+    # the same units as u**2. With Isca's SI floor (1e-4 m^2/s^2) applied to
+    # nondimensional winds it dominated the shear and gave Ri ~ 0 (full
+    # mixing) in stable layers. Reduced-Jupiter scales as in this project.
+    length, time = 25559e3, 1 / (2 * 1.0124e-4)
+    vel = length / time
+    g, cp, tau, rich_crit = 7.77, 1.236e4, 21600.0, 3.0
+    z = jnp.array([3000.0, 1500.0, 0.0])[:, jnp.newaxis]
+    temperature = jnp.array([150.0, 151.0, 152.5])[:, jnp.newaxis]
+    u = jnp.array([1.5, 0.5, 0.0])[:, jnp.newaxis]
+    v = jnp.zeros_like(u)
+    k_si = vertical_diffusion.young_read_diffusivity(
+        temperature, u, v, z, g, cp, rich_crit_diff=rich_crit, tau=tau,
+    )
+    k_nd = vertical_diffusion.young_read_diffusivity(
+        temperature, u / vel, v / vel, z / length, g / (length / time**2),
+        cp / vel**2, rich_crit_diff=rich_crit, tau=tau / time,
+        small=1e-4 / vel**2,
+    )
+    self.assertTrue(np.all(np.asarray(k_si) > 0))  # case exercises the shear term
+    np.testing.assert_allclose(k_nd * length**2 / time, k_si, rtol=1e-4)
+
+
 class DiffuseTemperatureTest(parameterized.TestCase):
 
   def test_conserves_pressure_weighted_column_energy(self):
