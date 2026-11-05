@@ -487,26 +487,128 @@
 \end{itemize}
 \end{frame}
 
+\begin{frame}{A missing drag term: KE/wind close the gap, temperature doesn't}
+\begin{columns}
+\column{0.55\textwidth}
+\includegraphics[width=\textwidth,height=0.7\textheight,keepaspectratio]{drag_vs_isca_Tp.png}
+\column{0.45\textwidth}
+\begin{itemize}
+  \item dinosaur's grey-radiation setup had \textbf{no drag/sponge of any
+    kind}; Isca's reference has two -- a latitude-independent top sponge
+    (not ported) and a near-surface Rayleigh drag with a real equatorial
+    on/off distinction (ported: \texttt{dinosaur.rayleigh\_bottom\_drag}).
+  \item \texttt{zero\_eq\_drag=True} (Isca's actual setting): KE
+    \textbf{1052$\to$253} (Isca: 293), max wind \textbf{173$\to$106}
+    (Isca: 82).
+  \item Global-mean $T$ RMS: only 10.15K$\to$9.62K ($\sim$5\%) -- same
+    pattern as diffusion and the filter: circulation moves a lot, the
+    temperature bias barely does.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{The wind fix is structural, not just an aggregate number}
+\centering
+\includegraphics[width=0.88\textwidth,height=0.52\textheight,keepaspectratio]{drag_vs_isca_u_threeway.png}
+\raggedright
+\begin{itemize}
+  \item No drag: spurious prograde jets at $\pm50$-$75^\circ$ that don't
+    exist in Isca at all, on top of the equatorial jet.
+  \item With drag: those off-equatorial jets are largely eliminated.
+    Equatorial jet remains, similar strength to Isca's, but extends
+    higher into the column.
+  \item \texttt{zero\_eq\_drag=False} (both codebases, next slide) done;
+    T170 drag retry still running.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{zero\_eq\_drag=False: same direction, not an asymmetry}
+\begin{columns}
+\column{0.5\textwidth}
+\includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{drag_full_pair_u.png}
+\column{0.5\textwidth}
+\begin{itemize}
+  \item Correction: an earlier report wrongly cited Isca's
+    \texttt{zero\_eq\_drag=False} KE as 482 (that number was actually from
+    an unrelated filter-family run). Real value, matched pair: KE
+    \textbf{37.3 (dinosaur) vs 9.4 (Isca)}.
+  \item Both codebases suppress KE hugely and in the \emph{same}
+    direction (dinosaur $-85\%$, Isca $-97\%$ vs.\ their own
+    \texttt{zero\_eq\_drag=True} case) -- no asymmetry after all.
+  \item Structure still differs: dinosaur's off-equatorial jets persist
+    (drag only reaches $\sigma{>}0.85$ directly); Isca's equatorial jet
+    changes character rather than just weakening. \texttt{zero\_eq\_drag=
+    True} remains the better-matching config overall.
+\end{itemize}
+\end{columns}
+\end{frame}
+
 \begin{frame}{Grey-radiation: status and next steps}
 \begin{itemize}
-  \item \textbf{Validated}: radiation and dry convection both match Isca's column-model
-    physics almost exactly in isolation -- the persistent 3D gap is very unlikely to be a
-    missing/wrong base physics term.
-  \item \textbf{Diffusion, run to completion in the full 3D model}: a modest warm-bias
-    reduction ($+6.5$K $\to$ $+5.2$K), but not a clean win -- the top-level grid-mismatch
-    artifact reproduces exactly, and the deep atmosphere and peak wind both get
-    \emph{worse}. \textbf{Not recommended for production} until the grid mismatch is fixed.
-  \item \textbf{Spectral filter}: two crashes, then a correctly-hardened attempt that
-    completed all 25,000 days. Modest improvement (RMS vs.\ Isca 11.09K$\to$10.69K),
-    concentrated in the upper atmosphere -- the deep-atmosphere bias (most of the RMS
-    mass) is unchanged. \textbf{Not the primary driver of the gap.}
-  \item \textbf{Filter family matters inside Isca too} (previous slide): $+65\%$ KE,
-    unchanged global-mean $T$ -- independent evidence the wind gap may be partly
-    filter-driven, not purely codebase.
-  \item \textbf{Still open}: the vertical-grid mismatch -- now the leading lead for the
-    (filter-independent) global warm bias, since diffusion and the filter both point at
-    vertical structure, not horizontal truncation; dry convection's CIN$>$CAPE veto; the
-    \texttt{matrix\_invert.f90} smoke-test crash (unrelated).
+  \item \textbf{Validated with convection}: radiation+convection together match Isca's
+    column-model physics almost exactly. \textbf{Radiation alone does not} (next slides)
+    -- convection was masking a real, opposite-signed radiative-equilibrium discrepancy.
+  \item \textbf{Diffusion}: a modest warm-bias reduction ($+6.5$K$\to+5.2$K), not a clean
+    win -- top-level grid-mismatch artifact, deep atmosphere and peak wind both worse.
+  \item \textbf{Spectral filter}: correctly-hardened attempt completed 25,000 days.
+    Modest improvement (RMS 11.09K$\to$10.69K), upper-atmosphere only.
+  \item \textbf{Filter family matters inside Isca too}: $+65\%$ KE, unchanged global $T$.
+  \item \textbf{Missing drag term}: KE 1052$\to$253 (Isca: 293), a real structural fix
+    for spurious off-equatorial jets -- but again barely moves $T$ (RMS $\sim$5\% better).
+  \item \textbf{New (radiation-only column, next slides)}: both codebases individually
+    deviate from the analytic grey-radiative-equilibrium solution, in \emph{opposite}
+    directions, by amounts that sum to the observed gap -- and per-step tendency
+    formulas agree to $\sim$95\%+. Points at a subtle per-codebase discretization/
+    boundary effect, not one shared missing term.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Radiation only, multi-latitude: convection was hiding a real bias}
+\centering
+\includegraphics[width=0.8\textwidth,height=0.48\textheight,keepaspectratio]{radonly_column_threeway.png}
+\raggedright
+\begin{itemize}
+  \item With diffusion, drag, \emph{and} convection all stripped away, does pure grey
+    radiation alone match closely across the full latitude range?
+  \item \textbf{No -- opposite sign to every other comparison in this project.} RMS
+    18.7K, max 44.7K: Isca \emph{warmer} than dinosaur, near-zero at the top, 36-45K at
+    the bottom.
+  \item Ruled out: grid mismatch, non-equilibration, core LW/SW formulas, \texttt{atm\_
+    abs}, float32-vs-float64 precision (differs by only 0.3-0.4K).
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Two more diagnostics (Stephen's suggestions): formula is fine, equilibrium isn't}
+\begin{columns}
+\column{0.55\textwidth}
+\includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{milne_test_comparison.png}
+\column{0.45\textwidth}
+\begin{itemize}
+  \item \textbf{Instantaneous tendency}, identical isothermal 170K IC, before any
+    timestepping: the two codebases' $dT_\text{rad}$ agree to $\sim$95\%+ (RMS
+    0.0013-0.0022 K/day of $\sim$0.03 K/day) -- rules out a large per-step formula bug.
+  \item \textbf{Analytic Milne/Eddington test} ($T^4=\frac{3}{4}T_\text{eff}^4(\tau+
+    \frac23)$, exact zero-insolation column): \textbf{both} codebases deviate from the
+    analytic solution, in \emph{opposite} directions -- dinosaur $-26.05$K, Isca
+    $+18.85$K at the bottom.
+  \item These combine to $44.90$K -- matches the observed $44.7$K gap almost exactly.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Latitudinal structure and the 3D connection}
+\centering
+\includegraphics[width=0.75\textwidth,height=0.42\textheight,keepaspectratio]{radonly_latitudinal_structure.png}
+\raggedright
+\begin{itemize}
+  \item Radiation-only column: equator-pole gradient \emph{shape} matches, but
+    \emph{amplitude} runs 30-50\% larger in dinosaur at every level.
+  \item Full 3D model: Isca's equator-pole gradient is near-zero throughout (efficient
+    heat transport), dinosaur's is 5-30$\times$ larger -- dynamics, not the radiative
+    baseline, dominates the 3D gap.
+  \item \textbf{Root cause still open}: per-step formula agrees well, but each
+    codebase's own equilibrium deviates from ground truth in its own direction -- a
+    subtle per-implementation discretization/boundary effect, not a shared missing term.
 \end{itemize}
 \end{frame}
 
