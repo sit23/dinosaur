@@ -144,6 +144,7 @@ def young_read_diffusivity(
     cp: float,
     rich_crit_diff: float = 3.0,
     tau: float = 21600.0,
+    small: float = _SMALL,
 ) -> jnp.ndarray:
   """Temperature diffusivity `K_t` at interior half-levels.
 
@@ -161,6 +162,12 @@ def young_read_diffusivity(
     cp: isobaric heat capacity.
     rich_crit_diff: critical Richardson number above which mixing is zero.
     tau: fixed overturning timescale (Isca's `young_read_timescale`).
+    small: floor added to the squared wind shear in the Richardson number,
+      in the same units as `u**2`. The default is Isca's 1e-4 m^2 s^-2, which
+      is only right for SI inputs; nondimensional callers must pass
+      `physics_specs.nondimensionalize(1e-4 * m**2 / s**2)`. (Passing the SI
+      value with nondimensional winds made the floor dominate the shear and
+      forced Ri ~ 0.2 everywhere, i.e. full mixing even in stable layers.)
 
   Returns:
     `K_t`, shape `[n - 1, ...]`: one value per interior half-level (i.e. per
@@ -173,7 +180,7 @@ def young_read_diffusivity(
   dz = z_full[:-1] - z_full[1:]
   b = gravity_acceleration * (svcp[:-1] - svcp[1:]) / svcp[1:]
   speed2 = (u[:-1] - u[1:]) ** 2 + (v[:-1] - v[1:]) ** 2
-  rich_raw = b * dz / (speed2 + _SMALL)
+  rich_raw = b * dz / (speed2 + small)
   rich = jnp.maximum(rich_raw, 0.0)
   fri = jnp.where(rich_raw <= 0, 1.0, (1.0 - rich / rich_crit_diff) ** 3)
   k_t = jnp.where(rich < rich_crit_diff, fri * dz**2 / (3 * tau), 0.0)
@@ -232,6 +239,7 @@ def diffuse_temperature(
     dt: float,
     rich_crit_diff: float = 3.0,
     tau: float = 21600.0,
+    small: float = _SMALL,
 ) -> jnp.ndarray:
   """Combines `young_read_diffusivity` with an implicit diffusion step.
 
@@ -253,7 +261,7 @@ def diffuse_temperature(
   """
   k_t = young_read_diffusivity(
       temperature, u, v, z_full, gravity_acceleration, cp,
-      rich_crit_diff=rich_crit_diff, tau=tau,
+      rich_crit_diff=rich_crit_diff, tau=tau, small=small,
   )
   # Diffuse the dry-static-energy-like quantity `T + (g/cp) z`, not raw T --
   # matching Isca's `tq_vert_diff` (`tt = t + z_full*gcp`, diffused in place
@@ -272,7 +280,28 @@ def diffuse_temperature(
   # correctly diffuses static energy) did not show.
   gcp = gravity_acceleration / cp
   static_energy = _static_energy_over_cp(temperature, z_full, gcp)
+  sub, diag, sup = _implicit_coefficients(
+      k_t, temperature, z_full, p_half, ideal_gas_constant,
+      gravity_acceleration, dt,
+  )
+  static_energy_new = _thomas_solve(sub, diag, sup, static_energy)
+  return static_energy_new - gcp * z_full
 
+
+def _implicit_coefficients(
+    k: jnp.ndarray,
+    temperature: jnp.ndarray,
+    z_full: jnp.ndarray,
+    p_half: jnp.ndarray,
+    ideal_gas_constant: float,
+    gravity_acceleration: float,
+    dt: float,
+) -> tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray]:
+  """(sub, diag, sup) for one backward-Euler step of
+  d(phi)/dt = g d/dp (rho K d(phi)/dz) with zero flux at top and bottom.
+
+  `k` is the diffusivity at the interior half-levels, shape `[n - 1, ...]`.
+  """
   dz = z_full[:-1] - z_full[1:]  # [n - 1, ...]
   dp_half = p_half[1:] - p_half[:-1]  # [n, ...]
   mu = gravity_acceleration / dp_half  # [n, ...]
@@ -282,7 +311,7 @@ def diffuse_temperature(
       2 * p_half_interior
       / (ideal_gas_constant * (temperature[1:] + temperature[:-1]))
   )
-  nu = rho_half * k_t / dz  # [n - 1, ...], flux coefficient per interior half-level
+  nu = rho_half * k / dz  # [n - 1, ...], flux coefficient per interior half-level
 
   # Zero-padding at top/bottom (insulating boundaries -- see module
   # docstring); take its shape from `nu` (not `mu`), since `p_half` (and
@@ -297,9 +326,7 @@ def diffuse_temperature(
   sup = -dt * mu * nu_below  # a[k] in Isca's notation (super-diagonal)
   sub = -dt * mu * nu_above  # c[k] in Isca's notation (sub-diagonal)
   diag = 1.0 - sup - sub
-
-  static_energy_new = _thomas_solve(sub, diag, sup, static_energy)
-  return static_energy_new - gcp * z_full
+  return sub, diag, sup
 
 
 def make_step_filter(
@@ -309,12 +336,18 @@ def make_step_filter(
     dt_si: Quantity,
     rich_crit_diff: float = 3.0,
     tau_si: Quantity = 21600.0 * scales.units.s,
+    rich_prandtl: float = 0.0,
 ) -> time_integration.PyTreeStepFilterFn:
   """Builds a `step_with_filters`-compatible vertical-diffusion filter.
 
-  See module docstring. Diffuses temperature only (`rich_prandtl=0`,
-  matching Isca's dynamics-enabled reference config); the Richardson number
+  See module docstring. Always diffuses temperature (static energy). With
+  `rich_prandtl > 0` it also diffuses u and v with K_m = rich_prandtl * K_t.
+  The default 0 is the column-model setting; Isca's 3D T85 reference
+  (`small_giant_planet_t85_low_diss_consv_energy_del_flux_0.0`) uses
+  `rich_prandtl = 1.0`, so it diffuses momentum too. The Richardson number
   uses the dycore's actual wind shear (`vor_div_to_uv_nodal`), not zero.
+  Momentum diffusion is applied as a vorticity/divergence increment from
+  the change in u and v; no frictional heating is added for it.
 
   Args:
     coords: horizontal and vertical discretization.
@@ -334,6 +367,8 @@ def make_step_filter(
   """
   dt = physics_specs.nondimensionalize(dt_si)
   tau = physics_specs.nondimensionalize(tau_si)
+  small = physics_specs.nondimensionalize(
+      _SMALL * scales.units.m**2 / scales.units.s**2)
   boundaries = coords.vertical.boundaries[:, np.newaxis, np.newaxis]
   ref_temp = reference_temperature[:, np.newaxis, np.newaxis]
 
@@ -364,13 +399,33 @@ def make_step_filter(
     new_temperature = diffuse_temperature(
         temperature, u, v, z_full, p_half,
         physics_specs.R, physics_specs.g, physics_specs.Cp, dt,
-        rich_crit_diff=rich_crit_diff, tau=tau,
+        rich_crit_diff=rich_crit_diff, tau=tau, small=small,
     )
     new_temperature_variation = coords.horizontal.to_modal(
         new_temperature - ref_temp
     )
+    if rich_prandtl == 0.0:
+      return dataclasses.replace(
+          state, temperature_variation=new_temperature_variation
+      )
+
+    k_m = rich_prandtl * young_read_diffusivity(
+        temperature, u, v, z_full, physics_specs.g, physics_specs.Cp,
+        rich_crit_diff=rich_crit_diff, tau=tau, small=small,
+    )
+    sub, diag, sup = _implicit_coefficients(
+        k_m, temperature, z_full, p_half, physics_specs.R, physics_specs.g, dt,
+    )
+    du = _thomas_solve(sub, diag, sup, u) - u
+    dv = _thomas_solve(sub, diag, sup, v) - v
+    dvor, ddiv = spherical_harmonic.uv_nodal_to_vor_div_modal(
+        coords.horizontal, du, dv
+    )
     return dataclasses.replace(
-        state, temperature_variation=new_temperature_variation
+        state,
+        temperature_variation=new_temperature_variation,
+        vorticity=state.vorticity + dvor,
+        divergence=state.divergence + ddiv,
     )
 
   return time_integration.runge_kutta_step_filter(state_filter)

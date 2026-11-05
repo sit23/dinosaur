@@ -241,6 +241,8 @@ def run_column_model(
 
   dry_conv_tau = physics_specs.nondimensionalize(dry_convection_tau_si)
   vert_diff_tau = physics_specs.nondimensionalize(vert_diff_tau_si)
+  vert_diff_small = physics_specs.nondimensionalize(
+      vertical_diffusion._SMALL * units.m**2 / units.s**2)
 
   if initial_temperature_field_nd is not None:
     temperature_init = initial_temperature_field_nd
@@ -297,6 +299,7 @@ def run_column_model(
       t_new = vertical_diffusion.diffuse_temperature(
           t_explicit, u_zero, u_zero, z_full, p_half, R, g, cp, dt,
           rich_crit_diff=vert_diff_rich_crit, tau=vert_diff_tau,
+          small=vert_diff_small,
       )
     else:
       t_new = t_explicit

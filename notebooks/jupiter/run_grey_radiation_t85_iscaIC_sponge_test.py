@@ -21,22 +21,36 @@ varies by under 1 %.
 The control is the main run itself, whose temperature drifts by only
 ~0.07 K per 1000 days at this point.
 
-Usage: python run_grey_radiation_t85_iscaIC_sponge_test.py DAYS
+Variant `vdiff` also adds Isca's vertical diffusion (young_read free-
+atmosphere scheme, Ri_crit = 3, 6 h timescale) of heat AND momentum:
+the 3D reference uses `rich_prandtl = 1.0` (run0150/input.nml), so
+K_m = K_t. dinosaur's 3D filter previously diffused heat only.
+
+This is a response-direction test (~1000 days), not an equilibrium.
+
+Usage: python run_grey_radiation_t85_iscaIC_sponge_test.py {sponge|vdiff} DAYS
 """
 
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# Use the dinosaur package from this checkout (e.g. a git worktree), not
+# whichever checkout the environment's editable install points at.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import dinosaur
+import dinosaur.vertical_diffusion
 import jax
 import numpy as np
 import jupiter_gcm_utils as jgu
 
 units = dinosaur.scales.units
 
-TOTAL_TIME = int(sys.argv[1]) * units.day
+VARIANT = sys.argv[1]
+if VARIANT not in ('sponge', 'vdiff'):
+  raise ValueError(f'variant must be sponge or vdiff, got {VARIANT!r}')
+TOTAL_TIME = int(sys.argv[2]) * units.day
 MAX_WAVENUMBER = 85
 GAUSSIAN_NODES = 64
 LAYERS = 40
@@ -65,7 +79,7 @@ REDUCED_SCALE = dinosaur.scales.Scale(
 )
 
 MAIN_NAME = 'grey_radiation_t85_drag_zeroeq_iscagrid_iscaIC_3bar_del_flux_0.0'
-EXP_NAME = MAIN_NAME + '_SPONGE_TEST'
+EXP_NAME = MAIN_NAME + ('_SPONGE_TEST' if VARIANT == 'sponge' else '_SPONGE_VDIFF_TEST')
 RUNS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'runs')
 OUTPUT_DIR = os.path.join(RUNS, EXP_NAME)
 MAIN_CHECKPOINT = os.path.join(RUNS, MAIN_NAME, MAIN_NAME + '_checkpoint.npz')
@@ -133,6 +147,11 @@ def main():
   print('sponge profile k/k_max on the', int((sponge.profile > 0).sum()), 'damped levels:',
         np.round(sponge.profile.ravel()[sponge.profile.ravel() > 0], 3).tolist(), flush=True)
   equations = list(equations) + [sponge]
+  extra_filters = None
+  if VARIANT == 'vdiff':
+    extra_filters = [dinosaur.vertical_diffusion.make_step_filter(
+        coords, physics_specs, ref_temps, dt_si=DT, rich_prandtl=1.0)]
+  print(f'variant={VARIANT}; dinosaur package: {dinosaur.__file__}', flush=True)
 
   jgu.run_integration_chunked(
       equations,
@@ -148,6 +167,7 @@ def main():
       total_time=TOTAL_TIME,
       filter_type='per_field_diffusion',
       resume=True,
+      extra_filters=extra_filters,
   )
 
 
