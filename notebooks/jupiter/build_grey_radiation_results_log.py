@@ -2289,6 +2289,45 @@ for ax in axes.flat:
 plt.tight_layout(); plt.show()
 """)
 
+code(r"""
+ke_traj_15 = []
+for f in iscaic_files_15[30::20] + [iscaic_files_15[-1]]:
+    d = xr.open_dataset(f)
+    ke_traj_15.append((float(d.time[-1]) + 300, float((0.5 * (d['u']**2 + d['v']**2)).isel(time=-1).mean())))
+    d.close()
+for day, ke in ke_traj_15:
+    print(f'day {day:6.0f}: domain-mean KE {ke:6.1f} J/kg')
+""")
+
+md(r"""
+**Result: the thermal state is equilibrated and matches Isca; the
+circulation is not yet spun up.**
+
+- *Thermal state.* Drift over days 6,000-12,000 is -0.07 K per 1000 days,
+  against -3.0 K per 1000 days for the old 288 K-start run over the same
+  days since start. OLR - SW is 5.84 W/m$^2$ against the 5.70
+  equilibrium. The global-mean $T(p)$ is within **1.06 K RMS of Isca**,
+  against 9.67 K for the old run. So the long-standing ~9.6 K temperature
+  gap was almost entirely spin-up.
+- *Circulation.* Domain-mean KE is still rising steadily (about
+  13 J/kg per 1000 days, 157 J/kg at day 12,000 against Isca's 293), and
+  max zonal-mean wind is 65 against 81 m/s. The remaining zonal-mean
+  temperature differences (field RMS 3.1 K) are concentrated in the
+  high-latitude upper atmosphere, where dinosaur is up to ~16 K colder
+  near the pole at 0.01-0.1 bar, while the equator and midlatitudes are
+  within ~1-3 K at most levels. That pattern is consistent with weaker
+  jets and less poleward heat transport than Isca so far.
+  *Hypothesis, untested:* the bias could instead (or also) come from the
+  damping dinosaur lacks, the same difference suspected in the full-field
+  blow-up. Isca's 0.5-day sponge above 0.16 bar acts exactly where the
+  bias peaks, and with energy-conserving damping it turns dissipated
+  upper-level kinetic energy into heat there.
+
+So a full comparison of the circulation (jets, KE, eddy structure) needs
+a longer run than this, until KE stops growing. The thermal comparison
+does not.
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/grey_radiation_results_log.ipynb', 'w') as f:
