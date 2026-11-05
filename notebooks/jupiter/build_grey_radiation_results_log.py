@@ -2328,6 +2328,158 @@ a longer run than this, until KE stops growing. The thermal comparison
 does not.
 """)
 
+md(r"""
+## 16. 3D comparison with Isca: jets, KE, eddy fluxes, zonal-mean T and u
+
+Stephen approved the full T85 comparison once the Isca-state-initialised
+run reached 25,000 days, and a further extension to ~40,000 days to check
+whether the circulation has stopped evolving. Both windows are compared
+here with the same code: the last 2,500 days of dinosaur, against the last
+1,800 days of Isca's reference run (days 25,155-26,955).
+
+Definitions, the same for both models:
+- zonal-mean fields are time means over the window, on the shared sigma
+  levels (dinosaur now runs on Isca's grid, so no interpolation is needed);
+- KE is $\tfrac12(u^2+v^2)$ averaged with $\cos\phi$ weighting in latitude
+  and a plain mean over levels. (Section 13 weighted Isca by $\cos\phi$
+  but dinosaur not at all; that inflated dinosaur's KE a little and is
+  corrected here);
+- eddy fluxes are total (transient + stationary) departures from the
+  time-and-zonal mean: $[\overline{uv}] - [\bar u][\bar v]$ and
+  $[\overline{vT}] - [\bar v][\bar T]$. Isca's come from its 90-day-mean
+  `ucomp_vcomp`/`vcomp_temp` diagnostics, dinosaur's from 10-day
+  snapshots. The sampling differs, but the quantity is the same.
+""")
+
+code(r"""
+MAIN_DIR_16 = f'{RUNS_DIR}/{ISCAIC_15}'
+
+def coslat_mean_16(f, lat):
+    w = np.cos(np.deg2rad(lat))
+    return (f * w).sum(-1) / w.sum()
+
+def dino_window_16(end_day, span=2500):
+    files = []
+    for f in sorted(glob.glob(f'{MAIN_DIR_16}/*_chunk_*.nc')):
+        d = xr.open_dataset(f); t_end = float(d.time.values[-1]) + 300; d.close()
+        if end_day - span < t_end <= end_day:
+            files.append(f)
+    ds = xr.open_mfdataset(files, combine='by_coords')
+    u, v, T = ds['u'], ds['v'], ds['temperature']
+    um, vm, Tm = (x.mean(['time', 'lon']) for x in (u, v, T))
+    out = dict(
+        lat=ds.lat.values,
+        p=logmean_centers_15(np.asarray(ds.attrs['boundaries'], float)) * float(ds['surface_pressure'].mean()),
+        T=Tm.transpose('level', 'lat').compute().values,
+        u=um.transpose('level', 'lat').compute().values,
+        uv=((u * v).mean(['time', 'lon']) - um * vm).transpose('level', 'lat').compute().values,
+        vT=((v * T).mean(['time', 'lon']) - vm * Tm).transpose('level', 'lat').compute().values,
+        ke=float(coslat_mean_16((0.5 * (u**2 + v**2)).mean(['time', 'lon', 'level']).compute().values, ds.lat.values)),
+        days=(float(ds.time.min()) + 300, float(ds.time.max()) + 300),
+    )
+    ds.close()
+    return out
+
+def isca_window_16():
+    ds = ids_15
+    um, vm, Tm = (ds[k].mean(['time', 'lon']) for k in ('ucomp', 'vcomp', 'temp'))
+    return dict(
+        lat=ds.lat.values, p=ds.pfull.values * 100,
+        T=Tm.compute().values, u=um.compute().values,
+        uv=(ds['ucomp_vcomp'].mean(['time', 'lon']) - um * vm).compute().values,
+        vT=(ds['vcomp_temp'].mean(['time', 'lon']) - vm * Tm).compute().values,
+        ke=float(coslat_mean_16((0.5 * (ds['ucomp']**2 + ds['vcomp']**2)).mean(['time', 'lon', 'pfull']).compute().values, ds.lat.values)),
+        days=(float(ds.time.min()), float(ds.time.max())),
+    )
+
+isca_16 = isca_window_16()
+
+def rms(x):
+    return float(np.sqrt(np.mean(x**2)))
+
+def compare_16(dn, label):
+    isc = isca_16
+    print(f'{label}: dinosaur days {dn["days"][0]:.0f}-{dn["days"][1]:.0f} vs Isca days {isc["days"][0]:.0f}-{isc["days"][1]:.0f}')
+    print(f'  KE (cos-weighted): dinosaur {dn["ke"]:.0f}, Isca {isc["ke"]:.0f} J/kg')
+    for k, unit in [('T', 'K'), ('u', 'm/s'), ('uv', 'm2/s2'), ('vT', 'K m/s')]:
+        d = dn[k] - isc[k]
+        print(f'  zonal-mean {k:2s}: RMS diff {rms(d):7.2f} {unit}, max |diff| {np.abs(d).max():7.2f}; '
+              f'range dinosaur [{dn[k].min():7.2f},{dn[k].max():7.2f}] Isca [{isc[k].min():7.2f},{isc[k].max():7.2f}]')
+    k1 = int(np.argmin(np.abs(isc['p'] - 1e5)))
+    for name, d in [('dinosaur', dn), ('Isca', isc)]:
+        ul = d['u'][k1]
+        print(f'  u at {isc["p"][k1]/1e5:.2f} bar, {name:8s}: equator {ul[len(ul)//2]:6.1f}, max {ul.max():6.1f} at {d["lat"][ul.argmax()]:5.1f}, min {ul.min():6.1f} at {d["lat"][ul.argmin()]:5.1f} m/s')
+    # meridional eddy heat transport (vertically integrated), 2 pi a cos(lat) cp/g * int vT dp
+    dp = np.diff(np.asarray(bk_15) * 3e5)
+    for name, d in [('dinosaur', dn), ('Isca', isc)]:
+        H = 2 * np.pi * 25559e3 * np.cos(np.deg2rad(d['lat'])) * 12360 / 7.77 * (d['vT'] * dp[:, None]).sum(0)
+        print(f'  peak eddy heat transport {name:8s}: N {H.max()/1e15:6.1f} PW at {d["lat"][H.argmax()]:5.1f}, S {H.min()/1e15:6.1f} PW at {d["lat"][H.argmin()]:5.1f}')
+
+def plot_16(dn, label):
+    isc = isca_16
+    fig, axes = plt.subplots(4, 3, figsize=(16, 18))
+    for row, (k, cm, title) in enumerate([('T', 'inferno', 'T (K)'), ('u', 'RdBu_r', 'u (m/s)'),
+                                          ('uv', 'RdBu_r', "u'v' (m$^2$/s$^2$)"), ('vT', 'RdBu_r', "v'T' (K m/s)")]):
+        lim = max(np.abs(dn[k]).max(), np.abs(isc[k]).max())
+        lev = np.linspace(dn[k].min(), dn[k].max(), 25) if k == 'T' else np.linspace(-lim, lim, 25)
+        for col, (f, name) in enumerate([(dn[k], 'dinosaur'), (isc[k], 'Isca')]):
+            c = axes[row, col].contourf(isc['lat'], isc['p'] / 1e5, f, levels=lev, cmap=cm, extend='both')
+            plt.colorbar(c, ax=axes[row, col]); axes[row, col].set_title(f'{name} {title}')
+        d = dn[k] - isc[k]; dl = max(np.abs(d).max(), 1e-6)
+        c = axes[row, 2].contourf(isc['lat'], isc['p'] / 1e5, d, levels=np.linspace(-dl, dl, 25), cmap='RdBu_r')
+        plt.colorbar(c, ax=axes[row, 2]); axes[row, 2].set_title(f'dinosaur - Isca {title}')
+    for ax in axes.flat:
+        ax.set_yscale('log'); ax.invert_yaxis(); ax.set_xlabel('lat'); ax.set_ylabel('pressure (bar)')
+    fig.suptitle(label); plt.tight_layout(); plt.show()
+
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4))
+    for ax, ptarget in zip(axes, [1e4, 1e5, 2.5e5]):
+        k1 = int(np.argmin(np.abs(isc['p'] - ptarget)))
+        ax.plot(isc['lat'], dn['u'][k1], label='dinosaur'); ax.plot(isc['lat'], isc['u'][k1], 'k', label='Isca')
+        ax.axhline(0, color='gray', lw=0.5); ax.set_title(f'zonal-mean u at {isc["p"][k1]/1e5:.2f} bar')
+        ax.set_xlabel('lat'); ax.legend()
+    axes[0].set_ylabel('m/s'); plt.tight_layout(); plt.show()
+""")
+
+md(r"""
+### 16a. At 25,000 days
+""")
+
+code(r"""
+dino_25k = dino_window_16(25000)
+compare_16(dino_25k, 'At 25,000 days')
+plot_16(dino_25k, 'dinosaur (days 22,500-25,000) vs Isca')
+""")
+
+md(r"""
+### 16b. At ~40,000 days, and the KE trend from 25,000 days
+""")
+
+code(r"""
+all_main_16 = sorted(glob.glob(f'{MAIN_DIR_16}/*_chunk_*.nc'))
+d_last = xr.open_dataset(all_main_16[-1]); end_16 = float(d_last.time.values[-1]) + 300; d_last.close()
+dino_40k = dino_window_16(end_16)
+compare_16(dino_40k, f'At {end_16:,.0f} days')
+plot_16(dino_40k, f'dinosaur (days {end_16-2500:,.0f}-{end_16:,.0f}) vs Isca')
+
+ke_t, ke_v = [], []
+for f in all_main_16[::10] + [all_main_16[-1]]:
+    d = xr.open_dataset(f)
+    ke_t.append(float(d.time.values[-1]) + 300)
+    ke_v.append(float(coslat_mean_16((0.5 * (d['u']**2 + d['v']**2)).isel(time=-1).mean(['lon', 'level']).values, d.lat.values)))
+    d.close()
+ke_t, ke_v = np.array(ke_t), np.array(ke_v)
+for lo, hi in [(12000, 25000), (25000, 32500), (32500, end_16)]:
+    s = (ke_t >= lo) & (ke_t <= hi)
+    if s.sum() > 2:
+        print(f'KE trend days {lo:,.0f}-{hi:,.0f}: {np.polyfit(ke_t[s], ke_v[s], 1)[0]*1000:+.2f} J/kg per 1000 days')
+fig, ax = plt.subplots(figsize=(9, 4))
+ax.plot(ke_t, ke_v, label='dinosaur (Isca-state start)')
+ax.axhline(isca_16['ke'], color='k', ls='--', label=f'Isca, days {isca_16["days"][0]:.0f}-{isca_16["days"][1]:.0f}')
+ax.set_xlabel('day'); ax.set_ylabel('domain-mean KE (J/kg, cos-weighted)'); ax.legend()
+plt.tight_layout(); plt.show()
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/grey_radiation_results_log.ipynb', 'w') as f:
