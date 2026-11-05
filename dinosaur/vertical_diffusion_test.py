@@ -111,8 +111,10 @@ class YoungReadDiffusivityTest(parameterized.TestCase):
     vel = length / time
     g, cp, tau, rich_crit = 7.77, 1.236e4, 21600.0, 3.0
     z = jnp.array([3000.0, 1500.0, 0.0])[:, jnp.newaxis]
-    temperature = jnp.array([150.0, 151.0, 152.5])[:, jnp.newaxis]
-    u = jnp.array([1.5, 0.5, 0.0])[:, jnp.newaxis]
+    # Stable (static energy increases upward, b*dz ~ 110 m^2/s^2) with
+    # 8 m/s shear per layer: Ri ~ 1.7, so K depends on the shear term.
+    temperature = jnp.array([150.5, 150.0, 149.5])[:, jnp.newaxis]
+    u = jnp.array([16.0, 8.0, 0.0])[:, jnp.newaxis]
     v = jnp.zeros_like(u)
     k_si = vertical_diffusion.young_read_diffusivity(
         temperature, u, v, z, g, cp, rich_crit_diff=rich_crit, tau=tau,
@@ -122,7 +124,9 @@ class YoungReadDiffusivityTest(parameterized.TestCase):
         cp / vel**2, rich_crit_diff=rich_crit, tau=tau / time,
         small=1e-4 / vel**2,
     )
-    self.assertTrue(np.all(np.asarray(k_si) > 0))  # case exercises the shear term
+    full_mixing = 1500.0**2 / (3 * tau)
+    # stable but shear-driven: partial mixing, well below the full-mixing value
+    self.assertTrue(np.all((np.asarray(k_si) > 0) & (np.asarray(k_si) < 0.5 * full_mixing)))
     np.testing.assert_allclose(k_nd * length**2 / time, k_si, rtol=1e-4)
 
 
