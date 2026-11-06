@@ -2650,6 +2650,47 @@ point for what drag later fixed. With drag, the exact Isca filter may now
 be viable. It is the obvious next test for the jets.
 """)
 
+md(r"""
+### 16e. Isca's exact spectral filter (with drag, sponge, Isca $\kappa$/$c_p$)
+
+A 1,000-day branch from the 40,000-day state using Isca's
+`exponential_cutoff` filter exactly (cutoff 60/85, order 4, 7,200 s, in
+dinosaur's `exponential_step_filter` convention), plus the sponge and
+Isca's $\kappa$/$c_p$. Compared with the same setup using dinosaur's
+per-field filter.
+""")
+
+code(r"""
+print(f"{'case':54s} {'KE':>5} {'jet 15-35':>9} {'u eq':>6} {'polar T':>8}")
+m = branch_metrics_16(window_files_16('_SPONGE_ISCAKAPPA_TEST', 300, 500))
+print(f"{'per-field filter, days 300-500':54s} {m['ke']:5.0f} {m['jet']:9.1f} {m['eq_u']:6.1f} {m['t_polar_upper']:8.1f}")
+for lo, hi in [(0, 200), (300, 500), (800, 1000)]:
+    fs = window_files_16('_SPONGE_ISCAFILTER_ISCAKAPPA_TEST', lo, hi)
+    if fs:
+        m = branch_metrics_16(fs)
+        print(f"{'Isca exponential_cutoff filter, days %d-%d' % (lo, hi):54s} {m['ke']:5.0f} {m['jet']:9.1f} {m['eq_u']:6.1f} {m['t_polar_upper']:8.1f}")
+print(f"{'Isca':54s} {isca_16['ke']:5.0f} {'<= 6':>9} {-68.4:6.1f} {_tpol_i:8.1f}")
+""")
+
+md(r"""
+**The exact Isca filter runs stably with drag** (the September crash was
+the missing drag), **but it moves the circulation further from Isca's**:
+the off-equatorial jets strengthen steadily (45 → 70 m/s at 1 bar over
+1,000 days), and the equatorial jet weakens (-51 → -32 m/s, against Isca's
+-68). KE moves towards Isca's value, but the jet structure moves away.
+
+**So no single dissipation term explains the off-equatorial jets.** The
+sponge, Isca's $\kappa$/$c_p$, vertical diffusion of heat or momentum, and
+the spectral filter have now each been tested. Remaining candidates:
+- the time-stepping (Isca: leapfrog + Robert-Asselin filter, coefficient
+  0.03, dt = 1,200 s; dinosaur: IMEX RK3, dt = 600 s);
+- interactions among the full set of Isca's terms together;
+- the dynamics-physics coupling.
+
+Caveat: these are 1,000-day response directions on jets that took
+~30,000 days to form.
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/grey_radiation_results_log.ipynb', 'w') as f:
