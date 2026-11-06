@@ -2480,6 +2480,90 @@ ax.set_xlabel('day'); ax.set_ylabel('domain-mean KE (J/kg, cos-weighted)'); ax.l
 plt.tight_layout(); plt.show()
 """)
 
+md(r"""
+**Result: the thermal state matches Isca; the circulation has reached a
+different steady state.**
+
+- *Thermal state, fully equilibrated.* Over the last 2,500 days OLR - SW
+  is 5.70 W/m$^2$, exactly the equilibrium value, and the global-mean
+  $T(p)$ is within ~1.3 K RMS of Isca. Zonal-mean $T$ differs by ~4 K RMS,
+  mostly in the polar upper atmosphere.
+- *Circulation, now steady but unlike Isca's.* KE rose by +17 J/kg per
+  1000 days over days 12,000-25,000 and +6 over 25,000-32,500, then levelled
+  off (-2 over 32,500-40,000), at about 500 J/kg against Isca's 293. The
+  structure differs too. Dinosaur develops strong prograde jets near
+  $\pm 24^\circ$ (about 60 m/s at 1 bar, 75 m/s aloft) that Isca does not
+  have (at most 6 m/s); its retrograde equatorial jet is weaker (-51
+  against -68 m/s at 1 bar); and its eddy heat transport peaks at
+  $36^\circ$ rather than $15^\circ$.
+
+So the remaining difference is not spin-up. It is a configuration
+difference. The leading candidates, all now identified in the code:
+- dinosaur has no upper-level sponge; Isca has a 0.5-day Rayleigh sponge
+  above 0.16 bar;
+- dinosaur's 3D runs have no vertical diffusion; Isca diffuses heat *and
+  momentum* (`rich_prandtl = 1`). dinosaur's own scheme also had a units
+  bug in its Richardson-number floor, now fixed;
+- dinosaur uses $\kappa = 0.29$, $c_p = 13{,}000$ J kg$^{-1}$ K$^{-1}$, but Isca
+  uses $\kappa = 0.3034$, $c_p = 12{,}360$, giving a ~5 % different dry
+  adiabat and radiative heating rate.
+
+A short response-direction test of the first two follows in section 16c.
+""")
+
+md(r"""
+### 16c. Response-direction test: adding Isca's sponge, and sponge + vertical diffusion
+
+**Not an equilibrium.** Two 1,000-day branches from the 40,000-day state:
+(a) Isca's upper-level sponge only; (b) sponge plus vertical diffusion of
+heat and momentum (fixed Richardson floor, `rich_prandtl = 1`). Jets took
+~30,000 days to saturate from rest, so 1,000 days shows only which way
+each quantity moves. The reference is the unmodified run's own last 200
+days (it is steady: KE trend -2 J/kg per 1000 days).
+""")
+
+code(r"""
+def branch_metrics_16(files, last_days=200):
+    files = sorted(files)
+    keep = []
+    for f in files:
+        d = xr.open_dataset(f); te = float(d.time.values[-1]); d.close()
+        keep.append((te, f))
+    t_end = keep[-1][0]
+    sel = [f for te, f in keep if te > t_end - last_days]
+    ds = xr.open_mfdataset(sel, combine='by_coords')
+    lat = ds.lat.values
+    p = logmean_centers_15(np.asarray(ds.attrs['boundaries'], float)) * 3e5
+    um = ds['u'].mean(['time', 'lon']).transpose('level', 'lat').compute().values
+    Tm = ds['temperature'].mean(['time', 'lon']).transpose('level', 'lat').compute().values
+    ke = float(coslat_mean_16((0.5 * (ds['u']**2 + ds['v']**2)).mean(['time', 'lon', 'level']).compute().values, lat))
+    k1 = int(np.argmin(np.abs(p - 1e5)))
+    band = (np.abs(lat) > 15) & (np.abs(lat) < 35)
+    polar, upper = np.abs(lat) > 70, p < 1e4
+    w = np.cos(np.deg2rad(lat))
+    tpol = float((Tm[np.ix_(upper, polar)] * w[polar]).sum() / (w[polar].sum() * upper.sum()))
+    ds.close()
+    return dict(ke=ke, jet=float(um[k1, band].max()), eq_u=float(um[k1, np.argmin(np.abs(lat))]),
+                t_polar_upper=tpol, days=t_end)
+
+ref_16c = branch_metrics_16(glob.glob(f'{MAIN_DIR_16}/*_chunk_*.nc')[-10:])
+rows_16c = [('unmodified (last 200 d of 40k run)', ref_16c)]
+for tag, name in [('(a) + sponge', '_SPONGE_TEST'), ('(b) + sponge + vertical diffusion', '_SPONGE_VDIFF_TEST')]:
+    fs = glob.glob(f'{RUNS_DIR}/{ISCAIC_15}{name}/*_chunk_*.nc')
+    if fs:
+        rows_16c.append((tag, branch_metrics_16(fs)))
+print(f"{'case':36s} {'KE (J/kg)':>10} {'max u 15-35deg, 1 bar':>22} {'u equator, 1 bar':>17} {'polar T, p<0.1 bar':>19}")
+for tag, m in rows_16c:
+    print(f"{tag:36s} {m['ke']:10.0f} {m['jet']:22.1f} {m['eq_u']:17.1f} {m['t_polar_upper']:19.1f}")
+_il, _ip = isca_16['lat'], isca_16['p']
+_k1 = int(np.argmin(np.abs(_ip - 1e5)))
+_pol, _up = np.abs(_il) > 70, _ip < 1e4
+_w = np.cos(np.deg2rad(_il))
+_tpol_i = float((isca_16['T'][np.ix_(_up, _pol)] * _w[_pol]).sum() / (_w[_pol].sum() * _up.sum()))
+print(f"{'Isca reference':36s} {isca_16['ke']:10.0f} {isca_16['u'][_k1][(np.abs(_il) > 15) & (np.abs(_il) < 35)].max():22.1f} "
+      f"{isca_16['u'][_k1][np.argmin(np.abs(_il))]:17.1f} {_tpol_i:19.1f}")
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/grey_radiation_results_log.ipynb', 'w') as f:
