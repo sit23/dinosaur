@@ -54,8 +54,68 @@ Plan per heat-flux profile:
 2. T85 (or T170) 3D run from that state until KE and jets are statistically steady (Stage 2 low-res sweep; this also gives the large-scale answers).
 3. Spectral interpolation to the target resolution; run only the adjustment (fast eddy scales) plus a statistically steady averaging window there.
 
-## 4. Cost (to be filled from the A40 benchmarks)
+## 4. Cost on one A40 (measured 2026-11-06)
 
-PENDING: benchmark_real_jupiter_resolution.py (ms/step and peak memory
-at T85/T170/T213/T340/T426 for the paper configuration), plus the stable
-time step at each resolution.
+Benchmark: `benchmark_real_jupiter_resolution.py`, the paper configuration
+(grey radiation + dry convection + drag, 40 levels on Isca's grid, 3 bar,
+per-field diffusion) at real Jupiter radius/rotation/gravity. ms/step is
+independent of dt. At T85 the benchmark gives 10.2 ms/step, matching the
+production runs (74 s per 50 days at dt = 10 min).
+
+| T | ms/step | peak GPU memory | dt (estimate*) | GPU-h per 1,000 d |
+|---|---|---|---|---|
+| 85 | 10.2 | 0.3 GB | 20 min | 0.20 |
+| 170 | 37.2 | 0.6 GB | 10 min | 1.5 |
+| 213 | 65.7 | 1.0 GB | 8 min | 3.3 |
+| 340 | 232 | 2.2 GB | 5 min | 18.6 |
+| 426 | 397 | 3.4 GB | 4 min | 39.7 |
+
+\* dt from a Courant number ~0.1 at 150 m/s winds, consistent with the small-Jupiter T85 runs (dt = 10 min at 627 km
+spacing). **Not yet verified at real-Jupiter scale**; a ~0.5 GPU-h
+real-Jupiter T85 stability run would check it. Halving dt doubles every
+cost below. Vertical diffusion, if adopted, adds ~30 % (0.47 → 0.62 GPU-h
+per 1000 d at small-Jupiter T85).
+
+**Memory is not the limit**: T426 needs only 3.4 GB of the A40's 46 GB.
+(The pilot's "29 GB of captured constants" warning at T340 was a 60-level,
+25-bar setup; it did not stop this configuration.) **Time is the limit.**
+Cost per doubling of resolution is ~×4-8 per 1000 days (×3 per step,
+×2 from dt).
+
+### Experiment cost
+
+Assumptions: 6 heat-flux profiles (e.g. del_flux ∈ {-8,-4,0,+4,+8} plus one
+alternative shape) + 1 resolution-convergence repeat = 7 high-resolution
+runs; each runs ~3,500 days at high resolution (~1,000 d adjustment after
+interpolation from a spun-up low-resolution state + ~2,500 d averaging).
+
+| resolution | GPU-h per experiment | 7 experiments | wall time on 1 A40 (24/7) | A40-class GPUs for ~2-week turnaround |
+|---|---|---|---|---|
+| T170 | 5 | 36 | 1.5 days | 1 |
+| T213 | 12 | 81 | 3.4 days | 1 |
+| **T340** | **65** | **455** | **19 days** | **~2** |
+| T426 | 139 | 970 | 41 days | ~3 |
+
+Plus the low-resolution spin-up sweep, which also gives the large-scale
+answers: per profile ~30,000 days (the small-Jupiter circulation took
+~30,000 days to saturate). T85: ~6 GPU-h per profile, ~36 GPU-h for 6.
+T170: ~45 GPU-h per profile, ~270 GPU-h (11 days). T85 spin-up then
+interpolation is the cheap route.
+
+**Reading:** the paper's minimum (T340 for polar turbulence and cap size)
+is feasible on the one A40 in ~3 weeks of exclusive use, or ~2 weeks on
+two GPUs. T426 needs ~3 GPUs for a 2-week turnaround. A T682 polar-cyclone
+study (est. ~300 GPU-h per 1,000 days) is out of reach on one GPU.
+
+### Multi-GPU
+
+dinosaur has built-in SPMD support (`CoordinateSystem(spmd_mesh=...)`, a
+JAX mesh with axes x, y, z used by the spectral transforms). The Jupiter
+physics modules (radiation, convection, drag, sponge, vertical diffusion)
+are column-local, so they should shard without communication, but they
+have never been run sharded; the spectral transforms need cross-device
+communication, so scaling efficiency is unknown. This machine has one
+GPU, so sharding cannot be tested here: it needs a multi-GPU node (4-8
+GPUs, ideally NVLink). For several independent experiments, the simpler
+route is *ensemble parallelism*: one experiment per GPU, no sharding
+needed. 7 experiments on 4 GPUs ≈ 2 rounds.
