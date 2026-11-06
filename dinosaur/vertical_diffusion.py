@@ -329,6 +329,34 @@ def _implicit_coefficients(
   return sub, diag, sup
 
 
+def isca_full_level_height(
+    temperature: jnp.ndarray,
+    p_half: jnp.ndarray,
+    ideal_gas_constant: float,
+    gravity_acceleration: float,
+) -> jnp.ndarray:
+  """Full-level height as Isca computes it (`press_and_geopot.F90`).
+
+  Hydrostatic integration from the surface (z = 0) to each half level, then
+  from the half level below to the full level using Simmons-Burridge
+  `alpha = 1 - p_k ln(p_{k+1}/p_k) / (p_{k+1} - p_k)`, with `alpha = 1` for
+  the top layer (whose upper boundary is p = 0; Isca's
+  `ln_top_level_factor = -1`). Index 0 is the top. Dry (no virtual
+  temperature correction).
+  """
+  rt_g = ideal_gas_constant * temperature / gravity_acceleration  # [n, ...]
+  p_hi, p_lo = p_half[1:-1], p_half[2:]  # interior layers 1..n-1
+  dlnp = jnp.log(p_lo / p_hi)  # [n-1, ...]
+  # thickness of each layer 1..n-1, then heights of half levels 1..n
+  dz_layers = rt_g[1:] * dlnp
+  z_half_below = jnp.cumsum(dz_layers[::-1], axis=0)[::-1]  # z at half level k for k=1..n-1
+  z_half_below = jnp.concatenate([z_half_below, jnp.zeros_like(z_half_below[:1])], axis=0)
+  # z_half_below[k] is now the height of half level k+1 (below layer k), k=0..n-1
+  alpha_interior = 1.0 - p_hi * dlnp / (p_lo - p_hi)
+  alpha = jnp.concatenate([jnp.ones_like(alpha_interior[:1]), alpha_interior], axis=0)
+  return z_half_below + rt_g * alpha
+
+
 def make_step_filter(
     coords: coordinate_systems.CoordinateSystem,
     physics_specs: units_lib.SimUnitsProtocol,
@@ -338,6 +366,7 @@ def make_step_filter(
     tau_si: Quantity = 21600.0 * scales.units.s,
     rich_prandtl: float = 0.0,
     diffuse_heat: bool = True,
+    isca_heights: bool = False,
 ) -> time_integration.PyTreeStepFilterFn:
   """Builds a `step_with_filters`-compatible vertical-diffusion filter.
 
@@ -350,7 +379,11 @@ def make_step_filter(
   Momentum diffusion is applied as a vorticity/divergence increment from
   the change in u and v; no frictional heating is added for it.
   `diffuse_heat=False` skips the temperature diffusion (momentum-only
-  sensitivity tests).
+  sensitivity tests). `isca_heights=True` computes the full-level heights
+  used in `dz` the way Isca does (`isca_full_level_height`) instead of with
+  dinosaur's `get_geopotential_on_sigma`; the two differ mainly in the top
+  layer, where dinosaur's choice gives a spurious nonzero K at the top
+  interface.
 
   Args:
     coords: horizontal and vertical discretization.
@@ -391,13 +424,17 @@ def make_step_filter(
     u, v = spherical_harmonic.vor_div_to_uv_nodal(
         coords.horizontal, state.vorticity, state.divergence
     )
-    z_full = primitive_equations.get_geopotential_on_sigma(
-        temperature,
-        nodal_orography=jnp.zeros_like(temperature[0]),
-        sigma=coords.vertical,
-        gravity_acceleration=physics_specs.g,
-        ideal_gas_constant=physics_specs.R,
-    ) / physics_specs.g
+    if isca_heights:
+      z_full = isca_full_level_height(
+          temperature, p_half, physics_specs.R, physics_specs.g)
+    else:
+      z_full = primitive_equations.get_geopotential_on_sigma(
+          temperature,
+          nodal_orography=jnp.zeros_like(temperature[0]),
+          sigma=coords.vertical,
+          gravity_acceleration=physics_specs.g,
+          ideal_gas_constant=physics_specs.R,
+      ) / physics_specs.g
 
     if diffuse_heat:
       new_temperature = diffuse_temperature(

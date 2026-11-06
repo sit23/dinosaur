@@ -33,7 +33,9 @@ instead of dinosaur's defaults (0.29, 3770; cp = 13,000), and split the
 vertical diffusion into heat-only and momentum-only.
 
 Usage: python run_grey_radiation_t85_iscaIC_sponge_test.py VARIANT DAYS
-       VARIANT in sponge, vdiff, sponge_isck, vheat_isck, vmom_isck
+       VARIANT in sponge, vdiff, sponge_isck, vheat_isck, vmom_isck, filter_isck
+       (filter_isck: Isca's exact exponential_cutoff spectral filter instead of
+       per_field_diffusion)
 """
 
 import os
@@ -59,7 +61,11 @@ VARIANTS = {  # name: (experiment suffix, vertical diffusion, use Isca's kappa/R
     'sponge_isck': ('_SPONGE_ISCAKAPPA_TEST', None, True),
     'vheat_isck': ('_SPONGE_VHEAT_ISCAKAPPA_TEST', 'heat', True),
     'vmom_isck': ('_SPONGE_VMOM_ISCAKAPPA_TEST', 'momentum', True),
+    'filter_isck': ('_SPONGE_ISCAFILTER_ISCAKAPPA_TEST', None, True),
 }
+# Isca's exponential_cutoff (cutoff_wn=60 of 85, damping_order=4, 7200 s) in
+# dinosaur's exponential_step_filter convention (order = damping_order / 2).
+ISCA_FILTER = VARIANT == 'filter_isck'
 if VARIANT not in VARIANTS:
   raise ValueError(f'variant must be one of {list(VARIANTS)}, got {VARIANT!r}')
 SUFFIX, VDIFF, ISCA_KAPPA = VARIANTS[VARIANT]
@@ -168,7 +174,7 @@ def main():
         coords, physics_specs, ref_temps, dt_si=DT,
         rich_prandtl=0.0 if VDIFF == 'heat' else 1.0,
         diffuse_heat=VDIFF != 'momentum')]
-  print(f'variant={VARIANT}; vdiff={VDIFF}; kappa={physics_specs.kappa:.4f}; dinosaur package: {dinosaur.__file__}', flush=True)
+  print(f'variant={VARIANT}; isca_filter={ISCA_FILTER}; vdiff={VDIFF}; kappa={physics_specs.kappa:.4f}; dinosaur package: {dinosaur.__file__}', flush=True)
 
   jgu.run_integration_chunked(
       equations,
@@ -182,9 +188,12 @@ def main():
       save_every=SAVE_EVERY,
       checkpoint_every=CHECKPOINT_EVERY,
       total_time=TOTAL_TIME,
-      filter_type='per_field_diffusion',
       resume=True,
       extra_filters=extra_filters,
+      **(dict(filter_type='exponential',
+              filter_tau=physics_specs.nondimensionalize(7200 * units.s),
+              filter_order=2, filter_cutoff=60 / 85)
+         if ISCA_FILTER else dict(filter_type='per_field_diffusion')),
   )
 
 
