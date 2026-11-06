@@ -337,6 +337,7 @@ def make_step_filter(
     rich_crit_diff: float = 3.0,
     tau_si: Quantity = 21600.0 * scales.units.s,
     rich_prandtl: float = 0.0,
+    diffuse_heat: bool = True,
 ) -> time_integration.PyTreeStepFilterFn:
   """Builds a `step_with_filters`-compatible vertical-diffusion filter.
 
@@ -348,6 +349,8 @@ def make_step_filter(
   uses the dycore's actual wind shear (`vor_div_to_uv_nodal`), not zero.
   Momentum diffusion is applied as a vorticity/divergence increment from
   the change in u and v; no frictional heating is added for it.
+  `diffuse_heat=False` skips the temperature diffusion (momentum-only
+  sensitivity tests).
 
   Args:
     coords: horizontal and vertical discretization.
@@ -396,14 +399,17 @@ def make_step_filter(
         ideal_gas_constant=physics_specs.R,
     ) / physics_specs.g
 
-    new_temperature = diffuse_temperature(
-        temperature, u, v, z_full, p_half,
-        physics_specs.R, physics_specs.g, physics_specs.Cp, dt,
-        rich_crit_diff=rich_crit_diff, tau=tau, small=small,
-    )
-    new_temperature_variation = coords.horizontal.to_modal(
-        new_temperature - ref_temp
-    )
+    if diffuse_heat:
+      new_temperature = diffuse_temperature(
+          temperature, u, v, z_full, p_half,
+          physics_specs.R, physics_specs.g, physics_specs.Cp, dt,
+          rich_crit_diff=rich_crit_diff, tau=tau, small=small,
+      )
+      new_temperature_variation = coords.horizontal.to_modal(
+          new_temperature - ref_temp
+      )
+    else:
+      new_temperature_variation = state.temperature_variation
     if rich_prandtl == 0.0:
       return dataclasses.replace(
           state, temperature_variation=new_temperature_variation

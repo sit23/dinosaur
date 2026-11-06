@@ -28,7 +28,12 @@ K_m = K_t. dinosaur's 3D filter previously diffused heat only.
 
 This is a response-direction test (~1000 days), not an equilibrium.
 
-Usage: python run_grey_radiation_t85_iscaIC_sponge_test.py {sponge|vdiff} DAYS
+Variants `*_isck` use Isca's kappa = 0.3034 and R = 3750 J/kg/K (cp = 12,360)
+instead of dinosaur's defaults (0.29, 3770; cp = 13,000), and split the
+vertical diffusion into heat-only and momentum-only.
+
+Usage: python run_grey_radiation_t85_iscaIC_sponge_test.py VARIANT DAYS
+       VARIANT in sponge, vdiff, sponge_isck, vheat_isck, vmom_isck
 """
 
 import os
@@ -48,8 +53,16 @@ import jupiter_gcm_utils as jgu
 units = dinosaur.scales.units
 
 VARIANT = sys.argv[1]
-if VARIANT not in ('sponge', 'vdiff'):
-  raise ValueError(f'variant must be sponge or vdiff, got {VARIANT!r}')
+VARIANTS = {  # name: (experiment suffix, vertical diffusion, use Isca's kappa/R)
+    'sponge': ('_SPONGE_TEST', None, False),
+    'vdiff': ('_SPONGE_VDIFF_TEST', 'heat+momentum', False),
+    'sponge_isck': ('_SPONGE_ISCAKAPPA_TEST', None, True),
+    'vheat_isck': ('_SPONGE_VHEAT_ISCAKAPPA_TEST', 'heat', True),
+    'vmom_isck': ('_SPONGE_VMOM_ISCAKAPPA_TEST', 'momentum', True),
+}
+if VARIANT not in VARIANTS:
+  raise ValueError(f'variant must be one of {list(VARIANTS)}, got {VARIANT!r}')
+SUFFIX, VDIFF, ISCA_KAPPA = VARIANTS[VARIANT]
 TOTAL_TIME = int(sys.argv[2]) * units.day
 MAX_WAVENUMBER = 85
 GAUSSIAN_NODES = 64
@@ -79,7 +92,7 @@ REDUCED_SCALE = dinosaur.scales.Scale(
 )
 
 MAIN_NAME = 'grey_radiation_t85_drag_zeroeq_iscagrid_iscaIC_3bar_del_flux_0.0'
-EXP_NAME = MAIN_NAME + ('_SPONGE_TEST' if VARIANT == 'sponge' else '_SPONGE_VDIFF_TEST')
+EXP_NAME = MAIN_NAME + SUFFIX
 RUNS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'runs')
 OUTPUT_DIR = os.path.join(RUNS, EXP_NAME)
 MAIN_CHECKPOINT = os.path.join(RUNS, MAIN_NAME, MAIN_NAME + '_checkpoint.npz')
@@ -131,6 +144,8 @@ def main():
       angular_velocity_si=REDUCED_OMEGA,
       gravity_acceleration_si=REDUCED_GRAVITY,
       scale=REDUCED_SCALE,
+      **({'ideal_gas_constant_si': 3750.0 * units.J / units.kg / units.degK,
+          'kappa_si': 0.3034 * units.dimensionless} if ISCA_KAPPA else {}),
   )
 
   _, ref_temps, orography = jgu.initial_state(coords, physics_specs, p0=P0)
@@ -148,10 +163,12 @@ def main():
         np.round(sponge.profile.ravel()[sponge.profile.ravel() > 0], 3).tolist(), flush=True)
   equations = list(equations) + [sponge]
   extra_filters = None
-  if VARIANT == 'vdiff':
+  if VDIFF is not None:
     extra_filters = [dinosaur.vertical_diffusion.make_step_filter(
-        coords, physics_specs, ref_temps, dt_si=DT, rich_prandtl=1.0)]
-  print(f'variant={VARIANT}; dinosaur package: {dinosaur.__file__}', flush=True)
+        coords, physics_specs, ref_temps, dt_si=DT,
+        rich_prandtl=0.0 if VDIFF == 'heat' else 1.0,
+        diffuse_heat=VDIFF != 'momentum')]
+  print(f'variant={VARIANT}; vdiff={VDIFF}; kappa={physics_specs.kappa:.4f}; dinosaur package: {dinosaur.__file__}', flush=True)
 
   jgu.run_integration_chunked(
       equations,
