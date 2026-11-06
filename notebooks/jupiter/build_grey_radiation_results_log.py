@@ -2591,6 +2591,65 @@ vertical diffusion alone explains them. The ~5 % thermodynamic-constant
 mismatch ($\kappa$, $c_p$) is the third candidate, not yet tested.
 """)
 
+md(r"""
+### 16d. Splitting the vertical diffusion, and Isca's $\kappa$/$c_p$
+
+Three further 500-day branches from the 40,000-day state, all with Isca's
+$\kappa = 0.3034$ and $R = 3750$ J kg$^{-1}$ K$^{-1}$ ($c_p = 12{,}360$): sponge only,
+sponge + heat-only diffusion, sponge + momentum-only diffusion. All cases
+are compared over the same window, days 300-500 after branching.
+Response directions only.
+""")
+
+code(r"""
+def window_files_16(suffix, lo, hi):
+    fs = sorted(glob.glob(f'{RUNS_DIR}/{ISCAIC_15}{suffix}/*_chunk_*.nc'))
+    return [f for i, f in enumerate(fs) if lo < (i + 1) * 50 <= hi]
+
+cases_16d = [('(a) sponge, dinosaur kappa/cp', '_SPONGE_TEST'),
+             ('(b) sponge + heat & momentum diffusion, dinosaur kappa/cp', '_SPONGE_VDIFF_TEST'),
+             ('sponge, Isca kappa/cp', '_SPONGE_ISCAKAPPA_TEST'),
+             ('sponge + heat-only diffusion, Isca kappa/cp', '_SPONGE_VHEAT_ISCAKAPPA_TEST'),
+             ('sponge + momentum-only diffusion, Isca kappa/cp', '_SPONGE_VMOM_ISCAKAPPA_TEST')]
+print(f"{'case (days 300-500 after branching)':58s} {'KE':>5} {'jet 15-35':>9} {'u eq':>6} {'polar T':>8}")
+print(f"{'unmodified (last 200 d of 40k run)':58s} {ref_16c['ke']:5.0f} {ref_16c['jet']:9.1f} {ref_16c['eq_u']:6.1f} {ref_16c['t_polar_upper']:8.1f}")
+for tag, suffix in cases_16d:
+    fs = window_files_16(suffix, 300, 500)
+    if fs:
+        m = branch_metrics_16(fs)
+        print(f"{tag:58s} {m['ke']:5.0f} {m['jet']:9.1f} {m['eq_u']:6.1f} {m['t_polar_upper']:8.1f}")
+print(f"{'Isca':58s} {isca_16['ke']:5.0f} {'<= 6':>9} {-68.4:6.1f} {_tpol_i:8.1f}")
+""")
+
+md(r"""
+**What each ingredient does** (directions after 300-500 days):
+
+- **Isca's $\kappa$/$c_p$**: modestly weakens the off-equatorial jets
+  (51 → 45 m/s) and KE (224 → 189). A real effect, part of an
+  Isca-equivalent setup, but not the cause of the jets.
+- **Momentum diffusion**: no effect. Its diffusivity is near zero where
+  the jets are (stable, weakly sheared upper levels), and near the bottom
+  the Rayleigh drag dominates.
+- **Heat diffusion**: on its own it produces all of branch (b)'s
+  anomalies: KE rises (189 → 521), jets strengthen, and the polar upper
+  atmosphere warms to ~149 K, 30 K above Isca. Isca runs the same scheme
+  without that warming, so dinosaur's heat diffusion still differs from
+  Isca's in 3D. The leading suspect is the remaining top-interface
+  diffusivity (47 vs 0 m$^2$ s$^{-1}$ in the global mean): dinosaur computes
+  the geopotential height used in `dz` at arithmetic-mean layer centres,
+  Isca at its log-mean `pfull`. Hypothesis, not tested.
+
+**The off-equatorial jets survive every change tested** (sponge,
+$\kappa$/$c_p$, either diffusion). The main remaining difference is the
+horizontal spectral filter: dinosaur uses `per_field_diffusion`
+(SPEEDY-style del$^2$/del$^4$, 2/12/24 h), Isca `exponential_cutoff`
+(cutoff wavenumber 60 of 85, order 4, 7,200 s). An exact port of Isca's
+filter crashed in September at day 11,100 (sections 10-11). But that run
+had no near-surface drag, and the drag-free T170 run crashed at a similar
+point for what drag later fixed. With drag, the exact Isca filter may now
+be viable. It is the obvious next test for the jets.
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/grey_radiation_results_log.ipynb', 'w') as f:
