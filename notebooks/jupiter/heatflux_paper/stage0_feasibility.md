@@ -71,8 +71,11 @@ production runs (74 s per 50 days at dt = 10 min).
 | 426 | 397 | 3.4 GB | 4 min | 39.7 |
 
 \* dt from a Courant number ~0.1 at 150 m/s winds, consistent with the small-Jupiter T85 runs (dt = 10 min at 627 km
-spacing). **Not yet verified at real-Jupiter scale**; a ~0.5 GPU-h
-real-Jupiter T85 stability run would check it. Halving dt doubles every
+spacing). **Partly verified (2026-11-06):** real-Jupiter T85 at dt = 20 min
+ran stably for 1,500 days (`run_real_jupiter_t85_dt_check.py`) at 0.22
+GPU-h per 1,000 days, matching the table. Winds were still spinning up
+(max 82 m/s at day 1,500 vs ~150 m/s on Jupiter), so stability with
+fully developed jets is not yet shown; re-check during the T85 sweep. Halving dt doubles every
 cost below. Vertical diffusion, if adopted, adds ~30 % (0.47 → 0.62 GPU-h
 per 1000 d at small-Jupiter T85).
 
