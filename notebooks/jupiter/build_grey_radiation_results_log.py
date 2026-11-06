@@ -2564,6 +2564,33 @@ print(f"{'Isca reference':36s} {isca_16['ke']:10.0f} {isca_16['u'][_k1][(np.abs(
       f"{isca_16['u'][_k1][np.argmin(np.abs(_il))]:17.1f} {_tpol_i:19.1f}")
 """)
 
+md(r"""
+**Response directions after 1,000 days (not equilibria):**
+
+- **(a) Sponge only.** The polar upper-level cold bias goes away: polar
+  ($|\phi| > 70^\circ$) mean $T$ above 0.1 bar rises from ~108 K to ~118 K,
+  matching Isca's ~119 K. That supports the hypothesis that the missing
+  sponge, which heats where it removes momentum, caused the cold bias. KE
+  falls from ~490 to ~200 J/kg (Isca 293), and the off-equatorial jets
+  weaken (59 → 47 m/s at 1 bar) but are still far stronger than Isca's
+  (≤ 6 m/s). The equatorial jet is unchanged (-50 m/s; Isca -68).
+- **(b) Sponge + vertical diffusion of heat and momentum.** The
+  equatorial jet moves to -67 m/s, essentially Isca's value. But KE *rises*
+  to ~680 J/kg, the off-equatorial jets strengthen (72 m/s), and the polar
+  upper atmosphere overshoots to ~149 K (30 K warmer than Isca).
+  Downgradient momentum mixing on its own removes kinetic energy (checked:
+  one step of the filter lowers KE). So the KE rise must come indirectly,
+  through the heat-mixing part reshaping the temperature structure.
+  Plausibly, dinosaur's strong upper-level jets lower the Richardson
+  number and switch on heat mixing where Isca's weaker jets would not.
+  **Not interpreted further** until heat and momentum diffusion are
+  tested separately.
+
+Neither branch removes the off-equatorial jets, so neither the sponge nor
+vertical diffusion alone explains them. The ~5 % thermodynamic-constant
+mismatch ($\kappa$, $c_p$) is the third candidate, not yet tested.
+""")
+
 nb['cells'] = cells
 
 with open('notebooks/jupiter/grey_radiation_results_log.ipynb', 'w') as f:
