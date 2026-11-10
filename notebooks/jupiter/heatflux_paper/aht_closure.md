@@ -41,3 +41,8 @@ boundary passes exactly F_int, so this is the full column radiative heating.
 TOA net −5.65 W/m² (+0.05 W/m² still being taken up). Peaks: TE 3.49 PW at
 36°, MMC 0.39–0.46 PW at 13°. Direct vs radiation-only implied: RMS 0.12 PW,
 max 0.52 PW.
+
+## Deferred (director, 2026-11-10)
+- Filter KE loss (~1.2 W/m²): not fixed now. Later option: return the
+  vorticity/divergence filters' KE loss as heat, as the energy-conserving
+  drag does. That would make the model's energy budget close by construction.
