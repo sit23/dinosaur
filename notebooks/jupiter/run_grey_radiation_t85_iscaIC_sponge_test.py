@@ -62,7 +62,11 @@ VARIANTS = {  # name: (experiment suffix, vertical diffusion, use Isca's kappa/R
     'vheat_isck': ('_SPONGE_VHEAT_ISCAKAPPA_TEST', 'heat', True),
     'vmom_isck': ('_SPONGE_VMOM_ISCAKAPPA_TEST', 'momentum', True),
     'filter_isck': ('_SPONGE_ISCAFILTER_ISCAKAPPA_TEST', None, True),
+    'dt300': ('_DT300_TEST', None, False),
 }
+# dt300: the UNMODIFIED main configuration (no sponge, dinosaur kappa/cp,
+# per-field filter) at half the time step -- a numerics discriminant.
+NO_SPONGE = VARIANT == 'dt300'
 # Isca's exponential_cutoff (cutoff_wn=60 of 85, damping_order=4, 7200 s) in
 # dinosaur's exponential_step_filter convention (order = damping_order / 2).
 ISCA_FILTER = VARIANT == 'filter_isck'
@@ -75,7 +79,7 @@ GAUSSIAN_NODES = 64
 LAYERS = 40
 SCALE_HEIGHTS = 4.5
 P0 = 3e5 * units.pascal
-DT = 10 * units.minute
+DT = (5 if VARIANT == 'dt300' else 10) * units.minute
 SAVE_EVERY = 10 * units.day
 CHECKPOINT_EVERY = 50 * units.day
 
@@ -167,14 +171,14 @@ def main():
   sponge = IscaRayleighSponge(coords, physics_specs, P0.to(units.pascal).magnitude)
   print('sponge profile k/k_max on the', int((sponge.profile > 0).sum()), 'damped levels:',
         np.round(sponge.profile.ravel()[sponge.profile.ravel() > 0], 3).tolist(), flush=True)
-  equations = list(equations) + [sponge]
+  equations = list(equations) + ([] if NO_SPONGE else [sponge])
   extra_filters = None
   if VDIFF is not None:
     extra_filters = [dinosaur.vertical_diffusion.make_step_filter(
         coords, physics_specs, ref_temps, dt_si=DT,
         rich_prandtl=0.0 if VDIFF == 'heat' else 1.0,
         diffuse_heat=VDIFF != 'momentum')]
-  print(f'variant={VARIANT}; isca_filter={ISCA_FILTER}; vdiff={VDIFF}; kappa={physics_specs.kappa:.4f}; dinosaur package: {dinosaur.__file__}', flush=True)
+  print(f'variant={VARIANT}; dt={DT}; sponge={not NO_SPONGE}; isca_filter={ISCA_FILTER}; vdiff={VDIFF}; kappa={physics_specs.kappa:.4f}; dinosaur package: {dinosaur.__file__}', flush=True)
 
   jgu.run_integration_chunked(
       equations,

@@ -31,14 +31,17 @@ that quantity towards Isca's value.
 | + sponge, Isca κ/c_p, heat vertical diffusion | stronger (61) | −54 | ↑ 521 | overshoots, 149 |
 | + sponge + heat & momentum diffusion, dinosaur κ | stronger (72 at 1,000 d) | **−67 (≈ Isca)** | ↑ 681 | overshoots, 149 |
 | + sponge, Isca κ/c_p, Isca's exact spectral filter | **stronger, 45 → 70** | weaker, −32 | 256 | 118 |
-| half time step (dt 300 s instead of 600 s), no other change (days 800–1,000) | no effect (59 → 58, same drift as control) | no effect (−49) | no effect (486) | no effect (108) |
+| half time step (dt 300 s instead of 600 s), no other change (days 800–1,000) | no effect (59.3 → 58.0 over 1,000 d) | no effect (−50 → −49) | no effect (494 → 486, < 2 %) | no effect (108) |
 
 **Two checks that rule out set-up mistakes (2026-11-10):**
 - *Equatorial drag is configured the same.* dinosaur's 3D runs use
   kf = 1/10 d, sigma_b = 0.85, zero_eq_drag = True with rc = 0.84 (drag off
   within 32.86° of the equator), energy-conserving: the same as Isca's
   reference namelist plus its Fortran defaults (sigma_b = 0.85, rc = 0.84,
-  checked in rayleigh_bottom_drag.F90). No run script overrides them.
+  checked in rayleigh_bottom_drag.F90 at the reference commit e95e2132).
+  The latitude mask is the same hard step in both codes: drag = kf where
+  cos(lat) ≤ rc, else 0, with no smooth taper. Isca's deep-velocity target
+  is 0 by default. No run script overrides any of these.
 - *Time-step truncation error is not the cause.* Halving dinosaur's dt
   (600 → 300 s) leaves every metric unchanged over 1,000 days (no NaNs).
   This does not test the scheme itself (Isca's leapfrog + Robert–Asselin
