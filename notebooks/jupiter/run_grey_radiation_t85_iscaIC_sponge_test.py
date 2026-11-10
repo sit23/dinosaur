@@ -63,10 +63,13 @@ VARIANTS = {  # name: (experiment suffix, vertical diffusion, use Isca's kappa/R
     'vmom_isck': ('_SPONGE_VMOM_ISCAKAPPA_TEST', 'momentum', True),
     'filter_isck': ('_SPONGE_ISCAFILTER_ISCAKAPPA_TEST', None, True),
     'dt300': ('_DT300_TEST', None, False),
+    'dragfull': ('_DRAGFULL_TEST', None, False),
 }
 # dt300: the UNMODIFIED main configuration (no sponge, dinosaur kappa/cp,
 # per-field filter) at half the time step -- a numerics discriminant.
-NO_SPONGE = VARIANT == 'dt300'
+NO_SPONGE = VARIANT in ('dt300', 'dragfull')
+# dragfull: the UNMODIFIED main configuration but zero_eq_drag=False (drag at
+# all latitudes), to pair with Isca's equilibrated drag_full run (Stephen, 2026-11-10).
 # Isca's exponential_cutoff (cutoff_wn=60 of 85, damping_order=4, 7200 s) in
 # dinosaur's exponential_step_filter convention (order = damping_order / 2).
 ISCA_FILTER = VARIANT == 'filter_isck'
@@ -89,7 +92,7 @@ SPONGE_TIMESCALE = 0.5 * units.day
 DRAG_KWARGS = {
     'kf': 1 / (10 * units.day),
     'sigma_b': 0.85,
-    'zero_eq_drag': True,
+    'zero_eq_drag': VARIANT != 'dragfull',
     'rc': 0.84,
     'do_energy_conserv_ray': True,
 }
@@ -178,7 +181,7 @@ def main():
         coords, physics_specs, ref_temps, dt_si=DT,
         rich_prandtl=0.0 if VDIFF == 'heat' else 1.0,
         diffuse_heat=VDIFF != 'momentum')]
-  print(f'variant={VARIANT}; dt={DT}; sponge={not NO_SPONGE}; isca_filter={ISCA_FILTER}; vdiff={VDIFF}; kappa={physics_specs.kappa:.4f}; dinosaur package: {dinosaur.__file__}', flush=True)
+  print(f'variant={VARIANT}; drag={DRAG_KWARGS}; dt={DT}; sponge={not NO_SPONGE}; isca_filter={ISCA_FILTER}; vdiff={VDIFF}; kappa={physics_specs.kappa:.4f}; dinosaur package: {dinosaur.__file__}', flush=True)
 
   jgu.run_integration_chunked(
       equations,
