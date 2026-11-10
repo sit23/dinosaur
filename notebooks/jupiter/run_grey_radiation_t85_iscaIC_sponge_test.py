@@ -68,6 +68,8 @@ VARIANTS = {  # name: (experiment suffix, vertical diffusion, use Isca's kappa/R
     'dragfull_sponge_isck': ('_DRAGFULL_SPONGE_ISCAKAPPA_TEST', None, True),
     # Schneider & Liu (2009) drag mask (poleward of 16.3 deg, 0.05/day) + sponge, from 40k
     'sl_sponge': ('_SLDRAG_SPONGE_TEST', None, False),
+    # same, but spun up from REST (global-mean T(p) of the Isca IC, no winds) -- hysteresis test
+    'sl_sponge_rest': ('_SLDRAG_SPONGE_FROMREST', None, False),
 }
 # dt300: the UNMODIFIED main configuration (no sponge, dinosaur kappa/cp,
 # per-field filter) at half the time step -- a numerics discriminant.
@@ -94,10 +96,10 @@ SPONGE_PBOTTOM_PA = 16000.0
 SPONGE_TIMESCALE = 0.5 * units.day
 
 DRAG_KWARGS = {
-    'kf': 0.05 / units.day if VARIANT == 'sl_sponge' else 1 / (10 * units.day),
+    'kf': 0.05 / units.day if VARIANT.startswith('sl_sponge') else 1 / (10 * units.day),
     'sigma_b': 0.85,
     'zero_eq_drag': not VARIANT.startswith('dragfull'),
-    'rc': 0.96 if VARIANT == 'sl_sponge' else 0.84,
+    'rc': 0.96 if VARIANT.startswith('sl_sponge') else 0.84,
     'do_energy_conserv_ray': True,
 }
 
@@ -148,6 +150,25 @@ def isca_matched_boundaries(n, scale_heights):
   return b
 
 
+ISCA_IC_FILE = ('/home/links/sit204/Isca/exp/moist_giant_planet/column_version/'
+                'mk4/int_flux_sweep/lw_int_flux/input/col_240_0.0.nc')
+
+
+def _rest_state(coords, physics_specs, ref_temps):
+  """Rest state with the cos-weighted global-mean T(p) of the Isca IC (as the main run's spin-up)."""
+  import dataclasses
+  import xarray as xr
+  state, _, _ = jgu.initial_state(coords, physics_specs, p0=P0)
+  ic = xr.open_dataset(ISCA_IC_FILE, decode_times=False)
+  w = np.cos(np.deg2rad(ic.lat.values))
+  t_gm = (ic['t'].mean('lon').values * w).sum(1) / w.sum()
+  _, sin_lat = coords.horizontal.nodal_mesh
+  t_nd = physics_specs.nondimensionalize(t_gm * units.degK)[:, None, None] * np.ones((1,) + sin_lat.shape)
+  print(f'from-rest IC: global-mean T(p) {t_gm.min():.1f}-{t_gm.max():.1f} K', flush=True)
+  return dataclasses.replace(state, temperature_variation=coords.horizontal.to_modal(
+      (t_nd - np.asarray(ref_temps)[:, None, None]).astype(np.float32)))
+
+
 def main():
   print(f'jax devices: {jax.devices()}', flush=True)
   horizontal = dinosaur.spherical_harmonic.Grid.construct(
@@ -169,7 +190,11 @@ def main():
   )
 
   _, ref_temps, orography = jgu.initial_state(coords, physics_specs, p0=P0)
-  state, meta = jgu.load_checkpoint(MAIN_CHECKPOINT)
+  if VARIANT == 'sl_sponge_rest':
+    state = _rest_state(coords, physics_specs, ref_temps)
+    meta = {'chunks_completed': 0, 'checkpoint_every_days': 0}
+  else:
+    state, meta = jgu.load_checkpoint(MAIN_CHECKPOINT)
   print(f"branching from main-run checkpoint after "
         f"{meta['chunks_completed'] * meta['checkpoint_every_days']:.0f} main-phase days "
         f"(+300 spin-up days)", flush=True)
