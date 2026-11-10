@@ -65,6 +65,7 @@ VARIANTS = {  # name: (experiment suffix, vertical diffusion, use Isca's kappa/R
     'dt300': ('_DT300_TEST', None, False),
     'dragfull': ('_DRAGFULL_TEST', None, False),
     'dragfull_sponge': ('_DRAGFULL_SPONGE_TEST', None, False),
+    'dragfull_sponge_isck': ('_DRAGFULL_SPONGE_ISCAKAPPA_TEST', None, True),
 }
 # dt300: the UNMODIFIED main configuration (no sponge, dinosaur kappa/cp,
 # per-field filter) at half the time step -- a numerics discriminant.
@@ -110,7 +111,7 @@ EXP_NAME = MAIN_NAME + SUFFIX
 RUNS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'runs')
 OUTPUT_DIR = os.path.join(RUNS, EXP_NAME)
 MAIN_CHECKPOINT = os.path.join(RUNS, MAIN_NAME, MAIN_NAME + '_checkpoint.npz')
-if VARIANT == 'dragfull_sponge':  # branch from the END of the 15,000-d dragfull run
+if VARIANT.startswith('dragfull_sponge'):  # branch from the END of the 15,000-d dragfull run
   _DF = MAIN_NAME + '_DRAGFULL_TEST'
   MAIN_CHECKPOINT = os.path.join(RUNS, _DF, _DF + '_checkpoint.npz')
 
