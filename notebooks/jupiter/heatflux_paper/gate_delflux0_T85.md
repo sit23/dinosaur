@@ -40,3 +40,34 @@ Three checks (CPU, 2026-11-10):
 So a 4,000-d T85 run from rest is far short of S&L's ~28,000-d T85→T213 spin-up. It cannot be a gate for superrotation.
 
 Real-Jupiter AHT: not interpretable until the column is equilibrated (it is still taking up 0.3 W/m²; large mass correction).
+
+## Option A: small Jupiter T85, S&L drag mask + sponge (2,000 d from the 40k state)
+rc = 0.96 (drag only poleward of 16.3°), kf = 0.05/day, Isca sponge, otherwise the 40k configuration.
+
+| window | KE | u_eq 1 bar | u_eq 0.3 bar | ±25° jet, 1 bar |
+|---|---|---|---|---|
+| 40k (rc 0.84, no sponge) | 494 | −50 | −48 | 59 |
+| d 0–500 | 170 | −50 | −47 | 36 |
+| d 500–1,000 | 122 | −49 | −49 | 23 |
+| d 1,000–1,500 | 128 | −51 | −53 | 19 |
+| d 1,500–2,000 | 143 | −55 | −55 | 16 |
+
+**With resolved eddies, the S&L mask does NOT move the flow towards
+superrotation.** The equatorial jet stays retrograde and slowly strengthens
+(−50 → −55 m/s), and nothing in ±5° goes above +0.2 m/s at any level. The
+off-equatorial jets weaken (59 → 16 m/s). No NaNs.
+
+Caveats:
+- This branch starts from a strongly retrograde state. If the flow has
+  multiple equilibria (hysteresis), a spin-up from rest could differ.
+  S&L started from rest.
+- 2,000 d is short compared with the ~30,000 d the original jets took to form.
+- Small Jupiter is not S&L's parameter regime (reduced radius and Ω).
+
+Remaining differences from S&L's set-up:
+- Convection: S&L use a quasi-equilibrium relaxation scheme. In their
+  account, superrotation needs convection reaching the upper troposphere at
+  low latitudes to generate equatorial Rossby waves.
+- Exponential-cutoff hyperdiffusion (2 h) vs our per-field filter.
+- σ_b = 0.8 vs 0.85.
+- No sponge.
