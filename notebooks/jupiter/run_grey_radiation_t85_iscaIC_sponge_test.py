@@ -64,6 +64,7 @@ VARIANTS = {  # name: (experiment suffix, vertical diffusion, use Isca's kappa/R
     'filter_isck': ('_SPONGE_ISCAFILTER_ISCAKAPPA_TEST', None, True),
     'dt300': ('_DT300_TEST', None, False),
     'dragfull': ('_DRAGFULL_TEST', None, False),
+    'dragfull_sponge': ('_DRAGFULL_SPONGE_TEST', None, False),
 }
 # dt300: the UNMODIFIED main configuration (no sponge, dinosaur kappa/cp,
 # per-field filter) at half the time step -- a numerics discriminant.
@@ -92,7 +93,7 @@ SPONGE_TIMESCALE = 0.5 * units.day
 DRAG_KWARGS = {
     'kf': 1 / (10 * units.day),
     'sigma_b': 0.85,
-    'zero_eq_drag': VARIANT != 'dragfull',
+    'zero_eq_drag': not VARIANT.startswith('dragfull'),
     'rc': 0.84,
     'do_energy_conserv_ray': True,
 }
@@ -109,6 +110,9 @@ EXP_NAME = MAIN_NAME + SUFFIX
 RUNS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'runs')
 OUTPUT_DIR = os.path.join(RUNS, EXP_NAME)
 MAIN_CHECKPOINT = os.path.join(RUNS, MAIN_NAME, MAIN_NAME + '_checkpoint.npz')
+if VARIANT == 'dragfull_sponge':  # branch from the END of the 15,000-d dragfull run
+  _DF = MAIN_NAME + '_DRAGFULL_TEST'
+  MAIN_CHECKPOINT = os.path.join(RUNS, _DF, _DF + '_checkpoint.npz')
 
 
 class IscaRayleighSponge(dinosaur.rayleigh_bottom_drag.RayleighBottomDrag):
