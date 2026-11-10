@@ -86,6 +86,13 @@ transport 3.6 PW at 37° (3.0 at 40°). The global-mean T(p) RMS does
 is 2.1–2.7 K cooler below 0.5 bar and within 1 K above. A near-uniform
 offset in the convective layer, while the drag-everywhere run was still
 taking up +0.05 W/m², points to slow deep equilibration rather than κ/c_p.
+A 1,000-d branch cannot settle this: the deep layers equilibrate over
+many thousands of days.
+
+**Stage-1 validation configuration (decided 2026-11-10):** drag everywhere +
+Isca sponge. Documented misses: the global-mean T(p) offset (1.5 K, −2 to
+−2.7 K below 0.5 bar, attributed to slow deep equilibration) and the
+latitude of the weak (~10 m/s) 1-bar jets (20° vs 10.5°).
 
 So the big circulation discrepancy in the original configuration comes from
 the drag-free equatorial band combined with the missing sponge, not from
