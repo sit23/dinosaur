@@ -17,24 +17,26 @@ uniform internal flux, Isca sponge.
 | 3000–3500 | 9 | −10.1 / −16.7 | 7 | −2.7 / −14.3 |
 | 3500–4000 | 11 | −12.5 / −18.4 | 7 | −2.9 / −14.3 |
 
-**Gate FAILED: no superrotation, and no Jupiter-like jets in either run.**
-- With the S&L mask the equatorial jet is retrograde and still strengthening.
-- The off-equatorial winds are ≤ 10 m/s apart from a polar 12 m/s feature, and KE is tiny (7–11 J/kg).
-- The S&L run is still spinning up (KE doubled from 1,000 to 4,000 d).
-- The column still takes up +0.31 W/m² (TOA net −5.39 vs F_int 5.7).
-- No NaNs.
+**Gate INCONCLUSIVE: not spun up, and probably under-resolved.** No superrotation and no Jupiter-like jets
+in either run. With the S&L mask the equatorial jet is retrograde and still strengthening. KE is tiny (7–11 J/kg)
+and still rising, and the column is still taking up +0.31 W/m². No NaNs.
 
-**Likely cause: resolution.** Real-Jupiter T85 has ~1,750 km grid spacing,
-coarser than Jupiter's deformation radius (~500–1,000 km), so the baroclinic
-eddies and convective Rossby waves that drive S&L's jets and superrotation
-are not resolved. S&L used T213. The small-Jupiter validation config
-(radius 25,559 km, Ω 1.01e-4 s⁻¹) at T85 has ~630 km grid spacing and a
-larger deformation radius, which is why it develops vigorous eddies.
-Caveat: even small Jupiter at T85 (dinosaur and Isca, zero_eq drag) has a
-retrograde equatorial jet, so resolution may not be the only issue.
+Three checks (CPU, 2026-11-10):
+1. **The sponge is not the block.** The earlier real-Jupiter T85 run with no sponge (rc = 0.84) is just as weak at
+   days 1,000–1,500: KE 7.7 vs 5.2, u_eq −2.3 vs −3.5 m/s at 1 bar, max zonal-mean |u| 14 m/s.
+2. **Measured deformation radius** (40°, 0.1–1 bar, N from zonal-mean θ, L_D = NH/f):
 
-AHT on days 2,000–4,000 (radius 69,911 km used in the diagnostic, 2 % below dinosaur's
-71,492 km; approximate): TE ~12–13 PW at 30–36°, MMC ~5 PW, SE ~2–3 PW.
-Direct total ~17 PW vs radiation-implied ~25 PW, with a ±14 PW mass
-correction. These are not meaningful while the column is still taking up
-0.3 W/m²; AHT needs equilibrated runs.
+   | config | N (s⁻¹) | H (km) | L_D (km) | T85 grid (km) | grid / L_D |
+   |---|---|---|---|---|---|
+   | real Jupiter, T85 | 0.011 | 21 | ~1,050 | 1,755 | **1.7** (unresolved) |
+   | small Jupiter, T85 (validation) | 0.0036 | 63 | ~1,720 | 627 | **0.36** |
+
+   The same grid/L_D for real Jupiter needs T340 (439 km → 0.42). T213 gives 0.67 and T170 0.84.
+3. **S&L 2009 spin-up** (paper text): "All simulations were first spun-up at T85 horizontal resolution for 10000
+   simulated (Earth) days", then T213 "for at least 18000 additional days". No sponge (stress-free top). Exponential-cutoff
+   hyperdiffusion, 2 h at the smallest scale. Drag ramps from σ = 1 to zero at σ_b = 0.8 (ours: 0.85). Starts from rest
+   in radiative-convective equilibrium.
+
+So a 4,000-d T85 run from rest is far short of S&L's ~28,000-d T85→T213 spin-up. It cannot be a gate for superrotation.
+
+Real-Jupiter AHT: not interpretable until the column is equilibrated (it is still taking up 0.3 W/m²; large mass correction).
