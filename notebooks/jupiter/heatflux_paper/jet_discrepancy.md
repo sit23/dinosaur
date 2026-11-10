@@ -78,6 +78,15 @@ Stage-1 criteria:
 - jet latitude (20° vs 10.5°, about 7 rows on a 1.4° grid, for weak
   ~10 m/s jets): **fail**
 
+**+ Isca κ/c_p** (1,000 d from the end of the drag-everywhere run, with
+sponge; days 500–1,000): KE 8.8 (Isca 9.4), equatorial jet −4.4 (−4.0),
+polar T 118.0 (118.4), jet 8.3 m/s at 27° (Isca 10.2 at 10.5°), eddy heat
+transport 3.6 PW at 37° (3.0 at 40°). The global-mean T(p) RMS does
+**not** close (1.55 K). The offset sits in the lower troposphere: dinosaur
+is 2.1–2.7 K cooler below 0.5 bar and within 1 K above. A near-uniform
+offset in the convective layer, while the drag-everywhere run was still
+taking up +0.05 W/m², points to slow deep equilibration rather than κ/c_p.
+
 So the big circulation discrepancy in the original configuration comes from
 the drag-free equatorial band combined with the missing sponge, not from
 anything in dinosaur's core numerics.
