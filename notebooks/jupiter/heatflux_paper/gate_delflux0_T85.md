@@ -71,3 +71,20 @@ Remaining differences from S&L's set-up:
 - Exponential-cutoff hyperdiffusion (2 h) vs our per-field filter.
 - σ_b = 0.8 vs 0.85.
 - No sponge.
+
+## Option B (T85 stage): real-Jupiter S&L mask + sponge extended to 10,000 d (S&L's T85 spin-up length)
+
+| window | KE | u_eq 1 bar | u_eq 0.3 bar | off-equatorial 1-bar winds |
+|---|---|---|---|---|
+| d 3,500–4,000 | 10.7 | −12.5 | −18.4 | ≤ ±15 m/s |
+| d 5,000–5,500 | 14.9 | −15.1 | −21.6 | |
+| d 6,500–7,000 | 18.3 | −16.9 | −23.6 | |
+| d 8,000–8,500 | 22.2 | −19.2 | −25.5 | |
+| d 9,500–10,000 | 24.3 | −17.7 | −27.4 | ≤ ±22 m/s, no jet structure |
+
+- KE is still rising, about 2 J/kg per 1,000 d.
+- The equatorial flow stays retrograde at every level within ±5°.
+- No NaNs.
+- S&L do not report their T85-stage state; they took T85 to T213 and spun up ≥ 18,000 d more.
+- With real-Jupiter grid/L_D = 1.7, this T85 state is a starting point for a higher-resolution spin-up, not a test of superrotation.
+- Checkpoint: runs/real_jupiter_t85_sponge_dragsl_del_flux_0 (resumable; could be interpolated to T170/T213).
