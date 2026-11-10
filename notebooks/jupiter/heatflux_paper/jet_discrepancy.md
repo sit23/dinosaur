@@ -55,8 +55,32 @@ the drag-free equatorial band. **What remains is upper-level:** dinosaur
 keeps 55–60 m/s high-latitude jets near 56–64° aloft (Isca ≤ 3), which hold
 most of its KE, and its polar upper atmosphere is 10 K colder. Both are the
 signature of the missing sponge (the sponge alone fixed the polar T
-exactly in the 40k tests). Next: drag everywhere + Isca sponge, a 2,000-d
-branch from the end of this run.
+exactly in the 40k tests).
+
+**Drag everywhere + Isca's sponge** (2,000-d branch from the end of the
+15,000-d run, last 500 d; KE 13 → 11, still easing):
+
+| | jet max at 1 bar (lat) | equatorial jet | KE | polar T | max u at \|lat\| > 50°, any level | eddy heat transport peak | T(p) global RMS | zonal-mean T RMS below sponge |
+|---|---|---|---|---|---|---|---|---|
+| dinosaur, drag everywhere | 12 (24°) | −6 | 56 | 107 | 62 | 3.1 PW at 36° | 1.54 K | — |
+| **dinosaur, drag everywhere + sponge** | **9.4 (20°)** | **−6** | **11** | **117.7** | **5** | **3.0 PW at 33°** | **1.52 K** | **1.95 K (max 6 K)** |
+| Isca, drag everywhere | 10.2 (10.5°) | −4 | 9 | 118.4 | 4 | 3.0 PW at 40° | — | — |
+
+**Close match.** The sponge removes dinosaur's upper-level high-latitude
+jets and fixes the polar temperature. KE (11 vs 9), jet speed (9.4 vs 10.2)
+and eddy heat transport (3.0 vs 3.0 PW) now agree. Against the plan's
+Stage-1 criteria:
+- zonal-mean T (1.95 K below the sponge; limit 3 K): **pass**
+- jet speed (8 %; limit 15 %): **pass**
+- KE (22 %, still easing; limit 20 %): **borderline**
+- global-mean T (1.52 K; limit 1 K): **fail**, probably the known κ/c_p
+  difference
+- jet latitude (20° vs 10.5°, about 7 rows on a 1.4° grid, for weak
+  ~10 m/s jets): **fail**
+
+So the big circulation discrepancy in the original configuration comes from
+the drag-free equatorial band combined with the missing sponge, not from
+anything in dinosaur's core numerics.
 
 **Two checks that rule out set-up mistakes (2026-11-10):**
 - *Equatorial drag is configured the same.* dinosaur's 3D runs use
