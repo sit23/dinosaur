@@ -1,0 +1,4 @@
+T,ndev,mesh,impl,ms_per_step,peak_GB_dev0,compile_s,device,error
+85,1,1x1x1,fast,5.80,0.18,19,gpu:NVIDIA A40,
+170,1,1x1x1,fast,24.64,0.61,29,gpu:NVIDIA A40,
+340,1,1x1x1,fast,121.84,2.04,50,gpu:NVIDIA A40,
