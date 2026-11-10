@@ -66,6 +66,8 @@ VARIANTS = {  # name: (experiment suffix, vertical diffusion, use Isca's kappa/R
     'dragfull': ('_DRAGFULL_TEST', None, False),
     'dragfull_sponge': ('_DRAGFULL_SPONGE_TEST', None, False),
     'dragfull_sponge_isck': ('_DRAGFULL_SPONGE_ISCAKAPPA_TEST', None, True),
+    # Schneider & Liu (2009) drag mask (poleward of 16.3 deg, 0.05/day) + sponge, from 40k
+    'sl_sponge': ('_SLDRAG_SPONGE_TEST', None, False),
 }
 # dt300: the UNMODIFIED main configuration (no sponge, dinosaur kappa/cp,
 # per-field filter) at half the time step -- a numerics discriminant.
@@ -92,10 +94,10 @@ SPONGE_PBOTTOM_PA = 16000.0
 SPONGE_TIMESCALE = 0.5 * units.day
 
 DRAG_KWARGS = {
-    'kf': 1 / (10 * units.day),
+    'kf': 0.05 / units.day if VARIANT == 'sl_sponge' else 1 / (10 * units.day),
     'sigma_b': 0.85,
     'zero_eq_drag': not VARIANT.startswith('dragfull'),
-    'rc': 0.84,
+    'rc': 0.96 if VARIANT == 'sl_sponge' else 0.84,
     'do_energy_conserv_ray': True,
 }
 
