@@ -33,6 +33,31 @@ that quantity towards Isca's value.
 | + sponge, Isca κ/c_p, Isca's exact spectral filter | **stronger, 45 → 70** | weaker, −32 | 256 | 118 |
 | half time step (dt 300 s instead of 600 s), no other change (days 800–1,000) | no effect (59.3 → 58.0 over 1,000 d) | no effect (−50 → −49) | no effect (494 → 486, < 2 %) | no effect (108) |
 
+## Drag everywhere, both codes (Stephen, 2026-11-10)
+
+Both models with zero_eq_drag = False (drag also within 32.9° of the
+equator), otherwise as their references. Isca: the existing 27,000-d run
+(last 10 runs). dinosaur: a 15,000-d branch from the 40,000-d state (no
+sponge, dinosaur κ/c_p). KE is nearly level at the end: 57 over the last
+2,500 d vs 56 over the last 1,000 d. Metrics are at 1 bar unless stated.
+
+| | ±24° jets (max 15–35°) | equatorial jet | KE | polar T, p < 0.1 bar | eddy heat transport peak (vT) | global-mean T(p) RMS |
+|---|---|---|---|---|---|---|
+| dinosaur, eq drag off (40k) | 59 | −51 | 496 | 108 | 2.8 PW at 36° | 1.32 K |
+| Isca, eq drag off | ≤ 6 | −68 | 293 | 119 | 4.2 PW at 15° | — |
+| **dinosaur, drag everywhere** | **12** | **−6** | **57** | 108 | **3.1 PW at 36°** | 1.54 K |
+| **Isca, drag everywhere** | **7** | **−4** | **9** | 118 | **3.0 PW at 40°** | — |
+
+With drag everywhere, the lower-level circulations nearly agree: weak jets
+at 1 bar, a weak equatorial jet, and the same eddy heat transport (peak
+3.1 vs 3.0 PW at 36–40°). So most of the 1-bar jet discrepancy lives in
+the drag-free equatorial band. **What remains is upper-level:** dinosaur
+keeps 55–60 m/s high-latitude jets near 56–64° aloft (Isca ≤ 3), which hold
+most of its KE, and its polar upper atmosphere is 10 K colder. Both are the
+signature of the missing sponge (the sponge alone fixed the polar T
+exactly in the 40k tests). Next: drag everywhere + Isca sponge, a 2,000-d
+branch from the end of this run.
+
 **Two checks that rule out set-up mistakes (2026-11-10):**
 - *Equatorial drag is configured the same.* dinosaur's 3D runs use
   kf = 1/10 d, sigma_b = 0.85, zero_eq_drag = True with rc = 0.84 (drag off
