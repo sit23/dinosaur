@@ -44,13 +44,13 @@ def isca(base, n_runs=10, total=150):
                days=(float(ds.time.min()), float(ds.time.max())), nan=False, n=n_runs)
     ds.close(); return out
 
-def metrics(d, p, bk):
+def metrics(d, p, bk, cp):
     lat = d['lat']; k1 = int(np.argmin(np.abs(p - 1e5)))
     band = (np.abs(lat) > 15) & (np.abs(lat) < 35)
     polar, upper = np.abs(lat) > 70, p < 1e4
     w = np.cos(np.deg2rad(lat))
     dp = np.diff(bk * 3e5)
-    H = 2 * np.pi * 25559e3 * w * 12360 / 7.77 * (d['vT'] * dp[:, None]).sum(0)
+    H = 2 * np.pi * 25559e3 * w * cp / 7.77 * (d['vT'] * dp[:, None]).sum(0)
     return dict(ke=d['ke'], jet=float(d['u'][k1, band].max()), eq_u=float(d['u'][k1, np.argmin(np.abs(lat))]),
                 tpol=float((d['T'][np.ix_(upper, polar)] * w[polar]).sum() / (w[polar].sum() * upper.sum())),
                 Tgm=cm(d['T'], lat), Hn=H.max() / 1e15, Hlat=float(lat[H.argmax()]))
@@ -62,7 +62,7 @@ if glob.glob(f'{RUNS_DIR}/{ISCAIC_15}_DRAGFULL_TEST/*_chunk_*.nc'):
     pairs.append(('zero_eq_drag=False', dino(ISCAIC_15 + '_DRAGFULL_TEST'), iF))
 print(f"{'case':30s} {'days':>13} {'KE':>5} {'jet15-35':>8} {'u_eq':>6} {'Tpol':>6} {'vT N PW@lat':>12} {'T_gm RMS':>8} {'T_zm RMS':>8} nan")
 for tag, dn, isc in pairs:
-    md, mi = metrics(dn, p, bk), metrics(isc, p, bk)
+    md, mi = metrics(dn, p, bk, 13000.0), metrics(isc, p, bk, 12360.0)  # each model's own cp
     rgm = float(np.sqrt(np.mean((md['Tgm'] - mi['Tgm'])**2))); rzm = float(np.sqrt(np.mean((dn['T'] - isc['T'])**2)))
     for who, m, d, extra in [('dino', md, dn, f'{rgm:8.2f} {rzm:8.2f}'), ('Isca', mi, isc, '')]:
         print(f"{tag+' '+who:30s} {d['days'][0]:6.0f}-{d['days'][1]:6.0f} {m['ke']:5.0f} {m['jet']:8.1f} {m['eq_u']:6.1f} {m['tpol']:6.1f} {m['Hn']:5.1f}@{m['Hlat']:5.1f} {extra:>17} {d['nan']}")
