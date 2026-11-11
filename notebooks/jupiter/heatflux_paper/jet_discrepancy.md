@@ -98,6 +98,21 @@ So the big circulation discrepancy in the original configuration comes from
 the drag-free equatorial band combined with the missing sponge, not from
 anything in dinosaur's core numerics.
 
+## Interpretation for the validation section (Stephen, 2026-11-11)
+
+Without equatorial drag, momentum put into the drag-free equatorial band can
+only be removed by the model's numerics: horizontal filters, vertical
+diffusion and the time scheme. Those differ between codes, so inter-model
+differences get exaggerated. The evidence is that every dissipation term
+changed in the drag-free case moved the ±24° jets: sponge, κ/c_p, heat
+diffusion and spectral filter (table above). With drag everywhere, a
+physical sink dominates and the circulation becomes much less dependent on
+the numerics: the two codes then agree to within a few m/s, and on eddy
+heat transport to within a few per cent. Validation is therefore done in
+the drag-everywhere + sponge configuration. A fresh dinosaur run copying
+Isca's exactly (same IC, staging, 27,000 d, averaging window) is in
+progress for the final comparison.
+
 **Two checks that rule out set-up mistakes (2026-11-10):**
 - *Equatorial drag is configured the same.* dinosaur's 3D runs use
   kf = 1/10 d, sigma_b = 0.85, zero_eq_drag = True with rc = 0.84 (drag off
