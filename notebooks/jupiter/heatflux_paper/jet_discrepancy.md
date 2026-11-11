@@ -245,3 +245,12 @@ limit. Candidates:
 Isca survives the same IC: different vertical advection, leapfrog + Robert
 filter, and exponential-cutoff damping. A possible dinosaur bug or limitation
 for very cold, strongly baroclinic tops. Not resolved.
+
+**Follow-ups (2026-11-11):**
+- **Reference temperature of all runs so far:** the semi-implicit reference temperature is isothermal 288 K (the `isothermal_rest_atmosphere` default via `jgu.initial_state`). That is the case for every validation, branch and real-Jupiter run, while the actual T ranges from ~85 to 245 K.
+- **Where T first collapses (diagA, CPU):** only on the TOP model level (σ = 0.0062) and only on the pole-most Gaussian rows (±88.9°). It is zonally uniform up to day 2.5. The zonal-mean T on the pole row falls 86 → 47 → 27 → −9 K at days 0, 2, 2.5 and 3, while the next row stays at 75–94 K. This is a pole-row, top-level numerical failure.
+- **Reference T = IC global-mean profile** (`--ref_t icgm`, 113–234 K): **does NOT fix it, and is worse.** 411 m/s on the pole row by day 0.5, T min 2 K by day 2.5, NaN by day 3. So the 288 K reference is not the cause of this blow-up.
+- **Open:** why dinosaur's pole rows fail for a strongly baroclinic polar top at rest while Isca's don't. Candidates:
+  - the pole-row treatment in the spectral transforms (u, v from vorticity/divergence divided by cos(lat) at ±88.9°);
+  - the T85 truncation of a field with a sharp polar gradient;
+  - Isca's damping, which acts more strongly at high wavenumber.

@@ -50,6 +50,7 @@ ap.add_argument('--from', dest='from_ckpt', default=None)
 ap.add_argument('--tag', default='')
 ap.add_argument('--vdiff', action='store_true', help="Isca-matched vertical diffusion (Young-Read, heat + momentum, rich_prandtl=1), as in Isca's drag_full run")
 ap.add_argument('--save_days', type=float, default=10.0)
+ap.add_argument('--ref_t', choices=['iso288', 'icgm'], default='iso288', help='semi-implicit reference temperature: isothermal 288 K (jgu default, all runs so far) or the global-mean T(p) of the Isca IC')
 ap.add_argument('--ckpt_days', type=float, default=30.0)
 A = ap.parse_args()
 
@@ -67,7 +68,7 @@ REDUCED_OMEGA = 1.0124e-4 / units.s
 REDUCED_GRAVITY = 7.77 * units.m / units.s**2
 REDUCED_SCALE = dinosaur.scales.Scale(REDUCED_RADIUS, 1 / (2 * REDUCED_OMEGA), 1 * units.kilogram, 1 * units.degK)
 
-BASE = f'smallJ_t85_validated{"_vdiff" if A.vdiff else ""}_del_flux_{A.del_flux:g}{A.tag}'
+BASE = f'smallJ_t85_validated{"_vdiff" if A.vdiff else ""}{"_refIC" if A.ref_t == "icgm" else ""}_del_flux_{A.del_flux:g}{A.tag}'
 RUNS = os.path.join(HERE, 'runs')
 NAME = BASE + ('_spinup' if A.phase == 'spinup' else '')
 OUT = os.path.join(RUNS, NAME)
@@ -126,6 +127,12 @@ def main():
       ideal_gas_constant_si=3750.0 * units.J / units.kg / units.degK,
       kappa_si=0.3034 * units.dimensionless)
   state, ref_temps, orography = jgu.initial_state(coords, physics_specs, p0=P0)
+  if A.ref_t == 'icgm':
+    ic = xr.open_dataset(ISCA_IC_FILE, decode_times=False)
+    w = np.cos(np.deg2rad(ic.lat.values))
+    t_gm = (ic['t'].mean('lon').values * w).sum(1) / w.sum()
+    ref_temps = np.asarray(physics_specs.nondimensionalize(t_gm * units.degK), dtype=np.float32)
+    print(f'reference T = IC global mean, {t_gm.min():.1f}-{t_gm.max():.1f} K', flush=True)
   if A.from_ckpt:
     state, _ = jgu.load_checkpoint(A.from_ckpt)
     start = f'checkpoint {A.from_ckpt}'
