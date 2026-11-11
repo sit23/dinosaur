@@ -1,0 +1,152 @@
+"""Small-Jupiter T85 in the VALIDATED configuration (Stage 1, 2026-11-10):
+grey radiation + dry convection + drag EVERYWHERE (zero_eq_drag=False,
+kf = 1/10 d, sigma_b = 0.85, energy-conserving) + Isca's upper sponge
+(0.5 d above 0.16 bar) + Isca kappa/R (0.3034 / 3750), Isca's 40-level
+uneven_sigma grid, 3 bar, per-field diffusion filter.
+
+Two uses:
+  1. Fresh Isca-matched validation run (Stephen, 2026-11-11), run exactly
+     like Isca's `small_giant_planet_t85_low_diss_consv_energy_drag_full_del_flux_0.0`:
+     the same initial condition (Isca's input file col_240_0.0.nc, a
+     zonally symmetric T(p, lat) at rest, ps = 3 bar) and the same staging:
+       python run_t85_smallJ_validated.py spinup 540 5      # Isca runs 1-3, dt 400 s
+       python run_t85_smallJ_validated.py main 27000         # dt 10 min (Isca 1,200 s)
+     `main` starts from the spin-up checkpoint and counts its days from the
+     START of the run (27000 means 540 d spin-up + 26,460 d main), so the
+     comparison window matches Isca's runs 141-150 (days 25,200-27,000).
+  2. del_flux sweep (option C): `--del_flux X` gives Isca's Legendre-P2
+     internal-flux profile (global mean 5.7 W/m2); `--from CKPT` branches
+     from a checkpoint, e.g.
+       python run_t85_smallJ_validated.py main 10000 --del_flux -8 --from <ckpt.npz>
+
+Every phase resumes from its own checkpoint.
+"""
+
+import argparse
+import dataclasses
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
+
+import dinosaur
+import dinosaur.grey_radiation
+import dinosaur.rayleigh_bottom_drag
+import jax
+import numpy as np
+import xarray as xr
+import jupiter_gcm_utils as jgu
+
+units = dinosaur.scales.units
+ap = argparse.ArgumentParser()
+ap.add_argument('phase', choices=['spinup', 'main'])
+ap.add_argument('days', type=int, help='spinup: its length; main: total days since the run start')
+ap.add_argument('dt_min', type=float, nargs='?', default=10.0)
+ap.add_argument('--del_flux', type=float, default=0.0)
+ap.add_argument('--from', dest='from_ckpt', default=None)
+ap.add_argument('--tag', default='')
+A = ap.parse_args()
+
+ISCA_IC_FILE = ('/home/links/sit204/Isca/exp/moist_giant_planet/column_version/'
+                'mk4/int_flux_sweep/lw_int_flux/input/col_240_0.0.nc')
+P0 = 3e5 * units.pascal
+FLUX0 = 5.7
+SPINUP_DAYS = 540
+DRAG_KWARGS = {'kf': 1 / (10 * units.day), 'sigma_b': 0.85, 'zero_eq_drag': False,
+               'rc': 0.84, 'do_energy_conserv_ray': True}
+SPONGE_PBOTTOM_PA = 16000.0
+SPONGE_TIMESCALE = 0.5 * units.day
+REDUCED_RADIUS = 25559e3 * units.m
+REDUCED_OMEGA = 1.0124e-4 / units.s
+REDUCED_GRAVITY = 7.77 * units.m / units.s**2
+REDUCED_SCALE = dinosaur.scales.Scale(REDUCED_RADIUS, 1 / (2 * REDUCED_OMEGA), 1 * units.kilogram, 1 * units.degK)
+
+BASE = f'smallJ_t85_validated_del_flux_{A.del_flux:g}{A.tag}'
+RUNS = os.path.join(HERE, 'runs')
+NAME = BASE + ('_spinup' if A.phase == 'spinup' else '')
+OUT = os.path.join(RUNS, NAME)
+SPINUP_CKPT = os.path.join(RUNS, BASE + '_spinup', BASE + '_spinup_checkpoint.npz')
+
+
+class IscaRayleighSponge(dinosaur.rayleigh_bottom_drag.RayleighBottomDrag):
+  """Isca's damping_driver upper sponge (as in the T85 validation runs)."""
+
+  def __init__(self, coords, physics_specs, p_surface_pa):
+    super().__init__(coords, physics_specs, kf=1 / SPONGE_TIMESCALE,
+                     zero_eq_drag=False, do_energy_conserv_ray=True)
+    b = np.asarray(coords.vertical.boundaries)
+    p = np.empty(len(b) - 1)
+    p[0] = b[1] / np.e
+    p[1:] = (b[2:] - b[1:-1]) / np.log(b[2:] / b[1:-1])
+    p = p * p_surface_pa
+    profile = np.where(p < SPONGE_PBOTTOM_PA, ((SPONGE_PBOTTOM_PA - p) / SPONGE_PBOTTOM_PA) ** 2, 0.0)
+    self.profile = profile[:, np.newaxis, np.newaxis]
+
+  def drag_coeff(self):
+    return self.kf * self.profile * np.ones_like(self.lat)
+
+
+def isca_matched_boundaries(n, h):
+  b = np.zeros(n + 1); b[n] = 1.0
+  for i in range(1, n):
+    b[i] = np.exp(-h * (n - i) / n)
+  return b
+
+
+def isca_ic(state, coords, physics_specs, ref_temps):
+  """Isca's own IC: the zonal-mean T(p, lat) of col_240_0.0.nc, at rest (u = v = 0 in the file)."""
+  ic = xr.open_dataset(ISCA_IC_FILE, decode_times=False)
+  if not np.allclose(ic['phalf'].values / ic['phalf'].values[-1], coords.vertical.boundaries, atol=1e-6):
+    raise ValueError('IC vertical grid differs from the Isca-matched boundaries')
+  _, sin_lat = coords.horizontal.nodal_mesh
+  lat_model = np.rad2deg(np.arcsin(sin_lat[0]))
+  if not np.allclose(lat_model, ic.lat.values, atol=1e-3):
+    raise ValueError('IC latitudes differ from the model Gaussian grid')
+  t_zm = ic['t'].mean('lon').values  # [pfull, lat]
+  t_nodal = np.broadcast_to(t_zm[:, None, :], (t_zm.shape[0],) + sin_lat.shape)
+  t_nd = physics_specs.nondimensionalize(t_nodal * units.degK)
+  t_var = (t_nd - np.asarray(ref_temps)[:, None, None]).astype(np.float32)
+  print(f'Isca IC: zonal-mean T {t_zm.min():.1f}-{t_zm.max():.1f} K, at rest', flush=True)
+  return dataclasses.replace(state, temperature_variation=coords.horizontal.to_modal(t_var))
+
+
+def main():
+  coords = dinosaur.coordinate_systems.CoordinateSystem(
+      horizontal=dinosaur.spherical_harmonic.Grid.construct(max_wavenumber=85, gaussian_nodes=64),
+      vertical=dinosaur.sigma_coordinates.SigmaCoordinates(isca_matched_boundaries(40, 4.5)))
+  physics_specs = dinosaur.primitive_equations.PrimitiveEquationsSpecs.from_si(
+      radius_si=REDUCED_RADIUS, angular_velocity_si=REDUCED_OMEGA,
+      gravity_acceleration_si=REDUCED_GRAVITY, scale=REDUCED_SCALE,
+      ideal_gas_constant_si=3750.0 * units.J / units.kg / units.degK,
+      kappa_si=0.3034 * units.dimensionless)
+  state, ref_temps, orography = jgu.initial_state(coords, physics_specs, p0=P0)
+  if A.from_ckpt:
+    state, _ = jgu.load_checkpoint(A.from_ckpt)
+    start = f'checkpoint {A.from_ckpt}'
+  elif A.phase == 'main':
+    state, _ = jgu.load_checkpoint(SPINUP_CKPT)
+    start = f'spin-up checkpoint {SPINUP_CKPT}'
+  else:
+    state = isca_ic(state, coords, physics_specs, ref_temps)
+    start = 'Isca IC (col_240_0.0.nc, at rest)'
+  total = A.days - (SPINUP_DAYS if (A.phase == 'main' and not A.from_ckpt) else 0)
+  flux = dinosaur.grey_radiation.legendre_p2_internal_flux(
+      FLUX0 * units.W / units.m**2, A.del_flux * units.W / units.m**2)
+  equations = list(jgu.build_model_equations(
+      'grey_radiation', coords, physics_specs, ref_temps, orography, P0,
+      drag_kwargs=DRAG_KWARGS, forcing_kwargs={'flux_heat_gp': flux}))
+  equations.append(IscaRayleighSponge(coords, physics_specs, P0.to(units.pascal).magnitude))
+  print(f'{NAME}: phase={A.phase}, {total} d of this phase, dt={A.dt_min} min, del_flux={A.del_flux}, '
+        f'start={start}; drag={DRAG_KWARGS}; sponge on; kappa={physics_specs.kappa:.4f}; '
+        f'devices={jax.devices()}; dinosaur={dinosaur.__file__}', flush=True)
+  jgu.run_integration_chunked(
+      equations, coords, physics_specs, state, ref_temps,
+      output_dir=OUT, exp_name=NAME, dt_si=A.dt_min * units.minute,
+      save_every=10 * units.day, checkpoint_every=30 * units.day,
+      total_time=total * units.day, filter_type='per_field_diffusion', resume=True)
+
+
+if __name__ == '__main__':
+  main()
