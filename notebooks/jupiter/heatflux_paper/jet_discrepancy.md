@@ -85,7 +85,7 @@ transport 3.6 PW at 37° (3.0 at 40°). The global-mean T(p) RMS does
 **not** close (1.55 K). The offset sits in the lower troposphere: dinosaur
 is 2.1–2.7 K cooler below 0.5 bar and within 1 K above. A near-uniform
 offset in the convective layer, while the drag-everywhere run was still
-taking up +0.05 W/m², points to slow deep equilibration rather than κ/c_p.
+taking up +0.05 W/m², pointed to slow deep equilibration. (Corrected 2026-11-11: the offset is steady over 8,000 d; see below.)
 A 1,000-d branch cannot settle this: the deep layers equilibrate over
 many thousands of days.
 
@@ -97,6 +97,20 @@ latitude of the weak (~10 m/s) 1-bar jets (20° vs 10.5°).
 So the big circulation discrepancy in the original configuration comes from
 the drag-free equatorial band combined with the missing sponge, not from
 anything in dinosaur's core numerics.
+
+## Drag everywhere + sponge extended to 10,000 d (2026-11-11)
+
+| window | KE | 1-bar jet max (lat) | u_eq | polar T | eddy heat transport peak | T(p) global RMS | mean ΔT below 0.5 bar |
+|---|---|---|---|---|---|---|---|
+| d 1,500–2,000 | 11.2 | 9.4 (20°) | −6.1 | 117.7 | 3.04 PW at 33° | 1.52 K | −2.04 K |
+| d 4,500–5,000 | 9.7 | 7.7 (20°) | −5.7 | 117.6 | 3.01 PW at 30° | 1.53 K | −2.05 K |
+| d 7,000–8,000 | 9.3 | 7.4 (37°) | −6.0 | 117.6 | 2.93 PW at 27° | 1.53 K | −2.06 K |
+| d 9,000–10,000 | **9.0** | 7.4 (36°) | −6.0 | 117.6 | 2.79 PW at 46° | 1.54 K | −2.07 K |
+| Isca | **9.4** | 10.2 (10.5°) | −4.0 | 118.4 | 3.03 PW at 40° | — | — |
+
+- **KE now matches** (9.0 vs 9.4, 4 %).
+- **Correction:** the deep offset (−2.0 to −2.1 K below 0.5 bar) is constant over 8,000 days. It is a steady model difference, NOT slow deep equilibration as stated above. The κ/c_p test also left it unchanged (1.55 K). Suspects: the bottom boundary / convection in the lowest layers (the CIN veto omitted in dinosaur), or the different numerics near the bottom. The fresh Isca-matched run (same IC and κ) will test this directly.
+- The 1-bar jets are weak (~7–10 m/s) and their latitude wanders (20° → 36°), so "jet latitude" is not a robust metric in this regime. The same applies to the noisy eddy-transport peak latitude.
 
 ## Interpretation for the validation section (Stephen, 2026-11-11)
 
