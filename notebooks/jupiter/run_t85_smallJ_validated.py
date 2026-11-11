@@ -34,6 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
 import dinosaur
 import dinosaur.grey_radiation
 import dinosaur.rayleigh_bottom_drag
+import dinosaur.vertical_diffusion
 import jax
 import numpy as np
 import xarray as xr
@@ -47,6 +48,9 @@ ap.add_argument('dt_min', type=float, nargs='?', default=10.0)
 ap.add_argument('--del_flux', type=float, default=0.0)
 ap.add_argument('--from', dest='from_ckpt', default=None)
 ap.add_argument('--tag', default='')
+ap.add_argument('--vdiff', action='store_true', help="Isca-matched vertical diffusion (Young-Read, heat + momentum, rich_prandtl=1), as in Isca's drag_full run")
+ap.add_argument('--save_days', type=float, default=10.0)
+ap.add_argument('--ckpt_days', type=float, default=30.0)
 A = ap.parse_args()
 
 ISCA_IC_FILE = ('/home/links/sit204/Isca/exp/moist_giant_planet/column_version/'
@@ -63,7 +67,7 @@ REDUCED_OMEGA = 1.0124e-4 / units.s
 REDUCED_GRAVITY = 7.77 * units.m / units.s**2
 REDUCED_SCALE = dinosaur.scales.Scale(REDUCED_RADIUS, 1 / (2 * REDUCED_OMEGA), 1 * units.kilogram, 1 * units.degK)
 
-BASE = f'smallJ_t85_validated_del_flux_{A.del_flux:g}{A.tag}'
+BASE = f'smallJ_t85_validated{"_vdiff" if A.vdiff else ""}_del_flux_{A.del_flux:g}{A.tag}'
 RUNS = os.path.join(HERE, 'runs')
 NAME = BASE + ('_spinup' if A.phase == 'spinup' else '')
 OUT = os.path.join(RUNS, NAME)
@@ -138,14 +142,21 @@ def main():
       'grey_radiation', coords, physics_specs, ref_temps, orography, P0,
       drag_kwargs=DRAG_KWARGS, forcing_kwargs={'flux_heat_gp': flux}))
   equations.append(IscaRayleighSponge(coords, physics_specs, P0.to(units.pascal).magnitude))
+  extra = None
+  if A.vdiff:
+    extra = [dinosaur.vertical_diffusion.make_step_filter(
+        coords, physics_specs, ref_temps, dt_si=A.dt_min * units.minute,
+        rich_prandtl=1.0, diffuse_heat=True)]
+  print(f'vdiff={A.vdiff}; save every {A.save_days} d', flush=True)
   print(f'{NAME}: phase={A.phase}, {total} d of this phase, dt={A.dt_min} min, del_flux={A.del_flux}, '
         f'start={start}; drag={DRAG_KWARGS}; sponge on; kappa={physics_specs.kappa:.4f}; '
         f'devices={jax.devices()}; dinosaur={dinosaur.__file__}', flush=True)
   jgu.run_integration_chunked(
       equations, coords, physics_specs, state, ref_temps,
       output_dir=OUT, exp_name=NAME, dt_si=A.dt_min * units.minute,
-      save_every=10 * units.day, checkpoint_every=30 * units.day,
-      total_time=total * units.day, filter_type='per_field_diffusion', resume=True)
+      save_every=A.save_days * units.day, checkpoint_every=A.ckpt_days * units.day,
+      total_time=total * units.day, filter_type='per_field_diffusion', resume=True,
+      extra_filters=extra)
 
 
 if __name__ == '__main__':

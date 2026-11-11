@@ -191,3 +191,21 @@ call.
 Sources: Schneider & Liu 2009, JAS 66:579 (arXiv:0809.4302); Liu &
 Schneider 2010, JAS (arXiv:0910.3682); Young, Read & Wang 2019, Icarus
 (Part I, jet spin-up in a dry atmosphere).
+
+## Fresh Isca-matched run: Isca's IC at rest blows up in dinosaur (2026-11-11)
+
+Isca's drag_full run starts from col_240_0.0.nc: a zonal-mean T(p, lat) with
+a ~50 K equator–pole contrast at the top, u = v = 0. Isca survives it.
+dinosaur (drag everywhere + sponge + Isca κ) does not:
+
+| test (first 10 d, 0.5-d output) | day 0.5 | day 1.5 | day 2.5 | NaN by |
+|---|---|---|---|---|
+| (a) dt 5 min | 115 m/s at σ 0.03, 72° | 95 m/s, T min 64 K | 131 m/s at the pole, T min 26 K | day 3.5 |
+| (b) dt 1 min | identical to (a) | identical | identical | day 3.5 |
+| (c) dt 5 min + Isca-matched vertical diffusion (Young–Read, heat + momentum, rich_prandtl 1) | 115 m/s | 1,958 m/s, T −44 K | — | day 3 |
+
+- **The failure is independent of dt**, so it is not a CFL or time-step problem.
+- Within half a day, winds of ~115 m/s form at the top levels (σ 0.01–0.03) at high latitudes. Polar upper-level temperatures then collapse to unphysical values and the run fails.
+- Vertical diffusion makes it worse.
+- **Config note:** Isca's drag_full run DOES use vertical diffusion for the whole run (do_diffusivity, free_atm_diff, Young–Read, rich_prandtl = 1). The validated dinosaur config does not.
+- The global-mean T(p) start (no meridional gradient) runs stably. That fallback changes the IC, so it is Stephen's call.
