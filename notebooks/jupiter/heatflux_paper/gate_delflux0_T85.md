@@ -88,3 +88,34 @@ Remaining differences from S&L's set-up:
 - S&L do not report their T85-stage state; they took T85 to T213 and spun up ≥ 18,000 d more.
 - With real-Jupiter grid/L_D = 1.7, this T85 state is a starting point for a higher-resolution spin-up, not a test of superrotation.
 - Checkpoint: runs/real_jupiter_t85_sponge_dragsl_del_flux_0 (resumable; could be interpolated to T170/T213).
+
+## Hysteresis test: small Jupiter T85, S&L mask + sponge, spun up FROM REST (10,000 d)
+The same configuration as option A, but started from rest: horizontally uniform global-mean T(p), no winds.
+
+| window | KE | u_eq 1 bar | u_eq 0.3 bar | max u in ±5° (any level) | NH 1-bar max |
+|---|---|---|---|---|---|
+| d 500–1,000 | 3 | −4.7 | −4.8 | +4.5 | 1 |
+| d 1,500–2,000 | 5 | −8.4 | −7.8 | +1.0 | 2 |
+| d 3,000–3,500 | 15 | −18.3 | −20.8 | 0.0 | 6 at 36° |
+| d 5,000–5,500 | 37 | −30.1 | −31.1 | 0.0 | 9 at 34° |
+| d 7,000–7,500 | 75 | −41.3 | −42.3 | 0.1 | 11 at 30° |
+| d 9,500–10,000 | 134 | −54.8 | −50.9 | 0.1 | 12 at 29° |
+| (option A, from 40k, d 1,500–2,000) | 143 | −54.7 | −55.2 | 0.2 | 16 at 26° |
+
+**No hysteresis.** From rest, the equatorial jet becomes retrograde
+monotonically and reaches the same state as the branch from the retrograde
+40k run: u_eq −55 m/s, KE ~140. Only a brief +4.5 m/s appears early on.
+The retrograde equatorial jet is therefore a robust property of this dinosaur
+configuration (small Jupiter, T85, S&L drag mask, sponge, 5.7 W/m²), not a
+memory of the initial state. KE is still rising at 10,000 d, but u_eq has
+levelled at the option-A value. No NaNs.
+
+So, at resolved eddy scales, neither drag mask (rc 0.84 or S&L's 0.96) nor
+the initial state gives S&L-style superrotation. Remaining candidates:
+- parameter regime (small vs real Jupiter);
+- the convective relaxation time τ and the CIN veto;
+- the hyperdiffusion (per-field del⁴ vs exponential cutoff);
+- σ_b;
+- the sponge (S&L have none).
+Isca's small-Jupiter reference also has a retrograde jet (−68 m/s), so this
+is shared with Isca's set-up, not a dinosaur defect.
