@@ -209,3 +209,39 @@ dinosaur (drag everywhere + sponge + Isca κ) does not:
 - Vertical diffusion makes it worse.
 - **Config note:** Isca's drag_full run DOES use vertical diffusion for the whole run (do_diffusivity, free_atm_diff, Young–Read, rich_prandtl = 1). The validated dinosaur config does not.
 - The global-mean T(p) start (no meridional gradient) runs stably. That fallback changes the IC, so it is Stephen's call.
+
+**Validation caveat (director, 2026-11-11):** the drag-everywhere match
+above compares dinosaur WITHOUT vertical diffusion against Isca WITH it.
+Isca's drag_full run has do_diffusivity / Young–Read / rich_prandtl = 1 on
+for the whole run.
+
+**Tendency budget of the blow-up** (`heatflux_paper/tendency_by_term.py`,
+CPU; polar top = σ < 0.04, |lat| > 70°). The terms are evaluated on the IC
+and on the diagA snapshots.
+
+| term | t = 0 | day 0.5 | day 1.5 | day 2.5 |
+|---|---|---|---|---|
+| dynamics, explicit (K/day, min / max) | 0 | −50 / +85 | −103 / +121 | −181 / +190 |
+| dynamics, implicit | 0 | −180 / +114 | −51 / +212 | −367 / −2 (mean −49) |
+| radiation | 0 | ≥ −0.02 | ≥ −0.06 | ≥ −0.17 |
+| convection, drag | 0 | 0 | 0 | 0 |
+| sponge | 0 | ≤ +1.1 | ≤ +0.5 | ≤ +0.6 |
+| T filter | ±0.3 | ±0.7 | ±2.5 | ±16 |
+| polar-top T range (K) | 86–112 | 81–154 | 64–192 | 26–249 |
+
+At rest, all tendencies vanish. The collapse is produced by the **dynamical
+core** (advection + adiabatic terms, in both the explicit and the
+semi-implicit parts). No physics term is broken: radiation is negligible at
+these tiny optical depths, and the sponge, drag and convection are small.
+Adiabatic dynamics conserve θ, so T can never go negative physically. The
+negative T is a numerical failure of the dycore at the polar top. It is
+independent of dt (dt 5 vs 1 min identical), so it is not a simple CFL
+limit. Candidates:
+- under-resolved strong vertical motion in the very thin top layers;
+- spectral undershoot (Gibbs) at the sharp polar-top T gradient;
+- the semi-implicit reference temperature (jgu.initial_state's ref_temps)
+  being far from the ~86 K polar top.
+
+Isca survives the same IC: different vertical advection, leapfrog + Robert
+filter, and exponential-cutoff damping. A possible dinosaur bug or limitation
+for very cold, strongly baroclinic tops. Not resolved.
