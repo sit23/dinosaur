@@ -109,7 +109,9 @@ anything in dinosaur's core numerics.
 | Isca | **9.4** | 10.2 (10.5°) | −4.0 | 118.4 | 3.03 PW at 40° | — | — |
 
 - **KE now matches** (9.0 vs 9.4, 4 %).
-- **Correction:** the deep offset (−2.0 to −2.1 K below 0.5 bar) is constant over 8,000 days. It is a steady model difference, NOT slow deep equilibration as stated above. The κ/c_p test also left it unchanged (1.55 K). Suspects: the bottom boundary / convection in the lowest layers (the CIN veto omitted in dinosaur), or the different numerics near the bottom. The fresh Isca-matched run (same IC and κ) will test this directly.
+- **Correction:** the deep offset (−2.0 to −2.1 K below 0.5 bar) is constant over 8,000 days. It is a steady model difference, NOT slow deep equilibration as stated above.
+- **Cause, from a CPU column test (2026-11-11): κ/c_p.** The column RCE comparison (radiation + convection + fixed diffusion vs Isca's column reference) has the same signature with dinosaur κ: 0 to +0.3 K above 0.5 bar, then −0.6, −1.8, −3.3 and −4.7 K at 0.8, 1.3, 2.0 and 2.8 bar (global-mean RMS 1.52 K). Rerun with Isca κ/R (0.3034 / 3750; `run_column_model_diffusion_fixcheck_iscakappa.py`), the deep bias disappears: RMS 0.52 K, −0.67 K mean below 0.5 bar, a nearly uniform −0.4 to −0.8 K. A lower κ gives a cooler deep adiabat.
+- The 3D κ/c_p test (1,000-d branch) still showed −2 to −2.7 K, most likely because 1,000 d is too short for the deep layers to adjust. The fresh 27,000-d run with Isca κ will confirm. The CIN-veto suspect is not needed.
 - The 1-bar jets are weak (~7–10 m/s) and their latitude wanders (20° → 36°), so "jet latitude" is not a robust metric in this regime. The same applies to the noisy eddy-transport peak latitude.
 
 ## Interpretation for the validation section (Stephen, 2026-11-11)
