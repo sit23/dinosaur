@@ -265,3 +265,19 @@ for very cold, strongly baroclinic tops. Not resolved.
 - **SPONGE OFF:** the pole-row top T stays at 83–86 K for 4 days with no cooling. **The collapse needs the sponge.** dinosaur's sponge matches Isca's damping_driver (same levels via nlev_rayfric = the level nearest 2·sponge_pbottom; same profile, 0.5 d, damping to zero, energy-conserving heating). So it is the *dycore's response* to the sponge-driven polar circulation at the top level, not the sponge code.
 - **The same signature persists in the validated equilibrium runs** (drag everywhere + sponge, 10k d). At high latitudes the top level (σ 0.0062, ~0.02 bar) is too cold and the level below too warm. At 85–89°: dinosaur 113 / 137 / 114 K vs Isca 132 / 126 / 119 K (top three levels). At 0–30° they agree within a few K. The poleward-most rows show no row-to-row anomaly (≤ 0.2 K), so this is not a pole-row artefact in equilibrium: it is a ~19 K top-level polar cold bias inside the sponge. The earlier "polar T, p < 0.1 bar" metric averaged it away.
 - **Status:** mechanism not identified. The likely place is dinosaur's top-level vertical discretisation (vertical advection / energy conversion at σ_top = 0) under strong sponge-driven polar ascent; Isca uses a different vertical scheme. It does not affect the troposphere or the paper's ≥ 0.1 bar diagnostics directly, but it should be documented and ideally fixed.
+
+## Top-level polar cold bias: cause (2026-11-12, CPU only)
+
+- **Time-mean budget, equilibrium drag everywhere + sponge** (`toplevel_budget.py`, days 9,510–10,000, 50 snapshots): at the top three levels, at every latitude, all terms are ≈ 0 to within 0.02 K/day. That covers adiabatic κTω/p, vertical advection, horizontal advection, radiation and convection, and σ̇ ~ 10⁻⁸. The sponge has stopped the flow there and radiation is negligible at these optical depths. Nothing actively *drives* the polar top level to 113 K: it is essentially unforced and stays near its history (the IC's top-level global mean is 113 K).
+- **Simmons & Burridge top level:** dinosaur does not use SB81 half-level α (ln 2 at the top). It uses Durran §8.6.5, eq. 8.124, on arithmetic-mean σ centres, with α_j = ½·ln(σc_{j+1}/σc_j) and ω/p[0] = v·∇ln p_s − α₀G₀. This is non-singular and internally consistent (hydrostatic and ω/p use the same α). It differs from Isca's SB81 discretisation, but with ω ≈ 0 in the time mean it cannot produce the equilibrium bias.
+- **Vertical heat diffusion is what sets Isca's smooth top.** Top-three-level T (0° / 60° / 85°) in the earlier 1,000-d branches:
+
+  | case | 0° | 60° | 85° |
+  |---|---|---|---|
+  | sponge, no vdiff | 135/116/120 | 127/124/120 | 118/132/118 (zigzag) |
+  | sponge + momentum-only vdiff | 135/117/120 | 127/123/120 | 119/130/120 (zigzag) |
+  | sponge + heat-only vdiff | 137/161/159 | 140/157/156 | 139/155/157 (smooth, +30 K too warm) |
+  | Isca drag_full (with vdiff) | 132/121/118 | 132/124/119 | 132/126/119 |
+
+  So the top-level zigzag in dinosaur's no-vdiff runs is the *missing vertical heat mixing* that Isca's run has. dinosaur's heat vdiff removes the zigzag but overshoots by ~30 K at levels 1–2. That is the previously noted top-interface diffusivity problem (K at the top interface 47–145 m²/s vs Isca's 0), measured in the drag-free, high-shear state.
+- **The start-up collapse from Isca's IC is a separate, transient problem:** sponge-driven adjustment in the first days, converged in dt. It does not arise from the global-mean start.
