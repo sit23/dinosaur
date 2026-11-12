@@ -50,6 +50,7 @@ ap.add_argument('--from', dest='from_ckpt', default=None)
 ap.add_argument('--tag', default='')
 ap.add_argument('--vdiff', action='store_true', help="Isca-matched vertical diffusion (Young-Read, heat + momentum, rich_prandtl=1), as in Isca's drag_full run")
 ap.add_argument('--save_days', type=float, default=10.0)
+ap.add_argument('--ic', choices=['isca', 'gm'], default='isca', help="isca: Isca's zonal-mean T(p,lat) (unstable in dinosaur, see jet_discrepancy.md); gm: its cos-weighted global mean T(p), horizontally uniform")
 ap.add_argument('--no_sponge', action='store_true', help='diagnostic only')
 ap.add_argument('--trunc', type=int, choices=[42, 85, 170], default=85)
 ap.add_argument('--isca_filter', action='store_true', help="Isca's exponential_cutoff damping (cutoff 60/85, order 4, 7200 s) instead of the per-field filter")
@@ -71,7 +72,7 @@ REDUCED_OMEGA = 1.0124e-4 / units.s
 REDUCED_GRAVITY = 7.77 * units.m / units.s**2
 REDUCED_SCALE = dinosaur.scales.Scale(REDUCED_RADIUS, 1 / (2 * REDUCED_OMEGA), 1 * units.kilogram, 1 * units.degK)
 
-BASE = f'smallJ_t85_validated{"_vdiff" if A.vdiff else ""}{"_refIC" if A.ref_t == "icgm" else ""}{"" if A.trunc == 85 else f"_T{A.trunc}"}{"_iscafilt" if A.isca_filter else ""}{"_nosponge" if A.no_sponge else ""}_del_flux_{A.del_flux:g}{A.tag}'
+BASE = f'smallJ_t85_validated{"_vdiff" if A.vdiff else ""}{"_refIC" if A.ref_t == "icgm" else ""}{"" if A.trunc == 85 else f"_T{A.trunc}"}{"_iscafilt" if A.isca_filter else ""}{"_nosponge" if A.no_sponge else ""}{"_gmIC" if A.ic == "gm" else ""}_del_flux_{A.del_flux:g}{A.tag}'
 RUNS = os.path.join(HERE, 'runs')
 NAME = BASE + ('_spinup' if A.phase == 'spinup' else '')
 OUT = os.path.join(RUNS, NAME)
@@ -111,6 +112,9 @@ def isca_ic(state, coords, physics_specs, ref_temps):
   _, sin_lat = coords.horizontal.nodal_mesh
   lat_model = np.rad2deg(np.arcsin(sin_lat[0]))
   t_zm = ic['t'].mean('lon').values  # [pfull, lat]
+  if A.ic == 'gm':
+    w = np.cos(np.deg2rad(ic.lat.values))
+    t_zm = np.broadcast_to(((t_zm * w).sum(1) / w.sum())[:, None], t_zm.shape).copy()
   if not np.allclose(lat_model, ic.lat.values, atol=1e-3) if len(lat_model) == len(ic.lat) else True:
     t_zm = np.stack([np.interp(lat_model, ic.lat.values, row) for row in t_zm])  # other resolutions
     print(f'IC interpolated in latitude to {len(lat_model)} rows', flush=True)
