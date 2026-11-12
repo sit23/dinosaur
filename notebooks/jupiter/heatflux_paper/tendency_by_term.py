@@ -52,8 +52,8 @@ K_PER_DAY = float(ps_.dimensionalize(1.0, units.degK).magnitude) / float(ps_.dim
 _, sin_lat = coords.horizontal.nodal_mesh
 lat = np.rad2deg(np.arcsin(sin_lat[0]))
 b = np.asarray(coords.vertical.boundaries); sig = 0.5 * (b[1:] + b[:-1])
-TOP = sig < 0.04
-POLE = np.abs(lat) > 70
+TOP = sig < float(os.environ.get('TOPSIG', '0.04'))
+POLE = np.abs(lat) > float(os.environ.get('POLELAT', '70'))
 nodal = lambda x: np.asarray(coords.horizontal.to_nodal(x))
 
 
@@ -85,7 +85,7 @@ def report(state, label):
 
 
 report(state0, 't = 0 (Isca IC at rest)')
-fs = sorted(glob.glob('runs/smallJ_t85_validated_del_flux_0_diagA_spinup/*_chunk_*.nc'))
+fs = sorted(glob.glob('runs/' + os.environ.get('DIAGRUN', 'smallJ_t85_validated_del_flux_0_diagA_spinup') + '/*_chunk_*.nc'))
 ds = xr.open_mfdataset(fs, combine='by_coords')
 for t in times:
   s = ds.sel(time=t, method='nearest')
@@ -97,6 +97,6 @@ for t in times:
       log_surface_pressure=coords.horizontal.to_modal(
           s['log_surface_pressure'].transpose('surface', 'lon', 'lat').values.astype(np.float32)),
       sim_time=0.0)
-  Tk = report(st, f't = {float(s.time):.1f} d (diagA snapshot)')
+  Tk = report(st, f't = {float(s.time):.1f} d ({os.environ.get("DIAGRUN", "diagA")} snapshot)')
   ok = np.allclose(Tk, s['temperature'].transpose('level', 'lon', 'lat').values, atol=0.5)
   print(f'  (state rebuilt from snapshot; T matches saved temperature: {ok})')

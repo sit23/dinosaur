@@ -50,6 +50,9 @@ ap.add_argument('--from', dest='from_ckpt', default=None)
 ap.add_argument('--tag', default='')
 ap.add_argument('--vdiff', action='store_true', help="Isca-matched vertical diffusion (Young-Read, heat + momentum, rich_prandtl=1), as in Isca's drag_full run")
 ap.add_argument('--save_days', type=float, default=10.0)
+ap.add_argument('--no_sponge', action='store_true', help='diagnostic only')
+ap.add_argument('--trunc', type=int, choices=[42, 85, 170], default=85)
+ap.add_argument('--isca_filter', action='store_true', help="Isca's exponential_cutoff damping (cutoff 60/85, order 4, 7200 s) instead of the per-field filter")
 ap.add_argument('--ref_t', choices=['iso288', 'icgm'], default='iso288', help='semi-implicit reference temperature: isothermal 288 K (jgu default, all runs so far) or the global-mean T(p) of the Isca IC')
 ap.add_argument('--ckpt_days', type=float, default=30.0)
 A = ap.parse_args()
@@ -68,7 +71,7 @@ REDUCED_OMEGA = 1.0124e-4 / units.s
 REDUCED_GRAVITY = 7.77 * units.m / units.s**2
 REDUCED_SCALE = dinosaur.scales.Scale(REDUCED_RADIUS, 1 / (2 * REDUCED_OMEGA), 1 * units.kilogram, 1 * units.degK)
 
-BASE = f'smallJ_t85_validated{"_vdiff" if A.vdiff else ""}{"_refIC" if A.ref_t == "icgm" else ""}_del_flux_{A.del_flux:g}{A.tag}'
+BASE = f'smallJ_t85_validated{"_vdiff" if A.vdiff else ""}{"_refIC" if A.ref_t == "icgm" else ""}{"" if A.trunc == 85 else f"_T{A.trunc}"}{"_iscafilt" if A.isca_filter else ""}{"_nosponge" if A.no_sponge else ""}_del_flux_{A.del_flux:g}{A.tag}'
 RUNS = os.path.join(HERE, 'runs')
 NAME = BASE + ('_spinup' if A.phase == 'spinup' else '')
 OUT = os.path.join(RUNS, NAME)
@@ -107,9 +110,10 @@ def isca_ic(state, coords, physics_specs, ref_temps):
     raise ValueError('IC vertical grid differs from the Isca-matched boundaries')
   _, sin_lat = coords.horizontal.nodal_mesh
   lat_model = np.rad2deg(np.arcsin(sin_lat[0]))
-  if not np.allclose(lat_model, ic.lat.values, atol=1e-3):
-    raise ValueError('IC latitudes differ from the model Gaussian grid')
   t_zm = ic['t'].mean('lon').values  # [pfull, lat]
+  if not np.allclose(lat_model, ic.lat.values, atol=1e-3) if len(lat_model) == len(ic.lat) else True:
+    t_zm = np.stack([np.interp(lat_model, ic.lat.values, row) for row in t_zm])  # other resolutions
+    print(f'IC interpolated in latitude to {len(lat_model)} rows', flush=True)
   t_nodal = np.broadcast_to(t_zm[:, None, :], (t_zm.shape[0],) + sin_lat.shape)
   t_nd = physics_specs.nondimensionalize(t_nodal * units.degK)
   t_var = (t_nd - np.asarray(ref_temps)[:, None, None]).astype(np.float32)
@@ -119,7 +123,7 @@ def isca_ic(state, coords, physics_specs, ref_temps):
 
 def main():
   coords = dinosaur.coordinate_systems.CoordinateSystem(
-      horizontal=dinosaur.spherical_harmonic.Grid.construct(max_wavenumber=85, gaussian_nodes=64),
+      horizontal=dinosaur.spherical_harmonic.Grid.construct(max_wavenumber=A.trunc, gaussian_nodes={42: 32, 85: 64, 170: 128}[A.trunc]),
       vertical=dinosaur.sigma_coordinates.SigmaCoordinates(isca_matched_boundaries(40, 4.5)))
   physics_specs = dinosaur.primitive_equations.PrimitiveEquationsSpecs.from_si(
       radius_si=REDUCED_RADIUS, angular_velocity_si=REDUCED_OMEGA,
@@ -148,7 +152,8 @@ def main():
   equations = list(jgu.build_model_equations(
       'grey_radiation', coords, physics_specs, ref_temps, orography, P0,
       drag_kwargs=DRAG_KWARGS, forcing_kwargs={'flux_heat_gp': flux}))
-  equations.append(IscaRayleighSponge(coords, physics_specs, P0.to(units.pascal).magnitude))
+  if not A.no_sponge:
+    equations.append(IscaRayleighSponge(coords, physics_specs, P0.to(units.pascal).magnitude))
   extra = None
   if A.vdiff:
     extra = [dinosaur.vertical_diffusion.make_step_filter(
@@ -162,7 +167,9 @@ def main():
       equations, coords, physics_specs, state, ref_temps,
       output_dir=OUT, exp_name=NAME, dt_si=A.dt_min * units.minute,
       save_every=A.save_days * units.day, checkpoint_every=A.ckpt_days * units.day,
-      total_time=total * units.day, filter_type='per_field_diffusion', resume=True,
+      total_time=total * units.day, resume=True,
+      **(dict(filter_type='exponential', filter_tau=physics_specs.nondimensionalize(7200 * units.s),
+              filter_order=2, filter_cutoff=60 / 85) if A.isca_filter else dict(filter_type='per_field_diffusion')),
       extra_filters=extra)
 
 

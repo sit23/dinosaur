@@ -254,3 +254,14 @@ for very cold, strongly baroclinic tops. Not resolved.
   - the pole-row treatment in the spectral transforms (u, v from vorticity/divergence divided by cos(lat) at ±88.9°);
   - the T85 truncation of a field with a sharp polar gradient;
   - Isca's damping, which acts more strongly at high wavenumber.
+
+## Blow-up investigation (Stephen's CFL hypothesis; 2026-11-12, ~0.4 GPU-h)
+
+- **dt really differs.** The logs show dt = 5 and 1 min; `inner_steps = save_every/dt`. The runs are not identical but converged in time: max|u_A − u_B| is 0.1–0.9 m/s up to day 2.5.
+- **Not CFL.** At the T85 top level with 1.5-h output, the pole-row T falls *smoothly* (85 → 75 → 49 → 3 K at days 0, 1, 2, 2.9; about −28 K/day). Meanwhile the pole-row |u| stays at 15–40 m/s and the spectral CFL (|u|max·dt·N/a) at ~0.1. The pole-row grid CFL reaches ~1 only at day 2.7, after T is already near 14 K. The wind explosion (164 m/s, day 3.25) follows the T collapse; it doesn't cause it.
+- **Pole-row budget (top level, ±88.9°):** radiation, convection, drag and sponge heating all ≈ 0; T filter +1 to +6 K/day. The dynamics swing ±100 K/day between snapshots with a net cooling.
+- **Resolution:** T42 survives 4 d (pole row 40 K at day 4), T85 is NaN at ~3.4 d, T170 at ~1.8 d. Faster at higher resolution, where the pole row is closer to the pole.
+- **Isca's exponential-cutoff filter:** does not fix it (NaN by day 3.25).
+- **SPONGE OFF:** the pole-row top T stays at 83–86 K for 4 days with no cooling. **The collapse needs the sponge.** dinosaur's sponge matches Isca's damping_driver (same levels via nlev_rayfric = the level nearest 2·sponge_pbottom; same profile, 0.5 d, damping to zero, energy-conserving heating). So it is the *dycore's response* to the sponge-driven polar circulation at the top level, not the sponge code.
+- **The same signature persists in the validated equilibrium runs** (drag everywhere + sponge, 10k d). At high latitudes the top level (σ 0.0062, ~0.02 bar) is too cold and the level below too warm. At 85–89°: dinosaur 113 / 137 / 114 K vs Isca 132 / 126 / 119 K (top three levels). At 0–30° they agree within a few K. The poleward-most rows show no row-to-row anomaly (≤ 0.2 K), so this is not a pole-row artefact in equilibrium: it is a ~19 K top-level polar cold bias inside the sponge. The earlier "polar T, p < 0.1 bar" metric averaged it away.
+- **Status:** mechanism not identified. The likely place is dinosaur's top-level vertical discretisation (vertical advection / energy conversion at σ_top = 0) under strong sponge-driven polar ascent; Isca uses a different vertical scheme. It does not affect the troposphere or the paper's ≥ 0.1 bar diagnostics directly, but it should be documented and ideally fixed.
