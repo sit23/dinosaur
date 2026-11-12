@@ -304,3 +304,18 @@ Caveats:
 Possible tests, none run (code changes, Stephen's call):
 (a) the same IC on a grid without the thick top layer, e.g. a uniform-in-log-σ top or an extra level splitting the top layer;
 (b) an energy/θ-consistent top-level treatment, SB81-style α₁ = ln 2 with log-mean full levels, in dinosaur's sigma core.
+
+## Vertical-diffusion test in the drag-everywhere state: FAILED (2026-11-12)
+
+Branch from the 10k drag-everywhere + sponge state with Isca κ and Isca-matched vertical diffusion (Young–Read, heat + momentum, rich_prandtl 1), dt 10 min:
+
+| run | outcome |
+|---|---|
+| heat + momentum | 155 m/s at the pole row (88.9°), level 24 (mid-troposphere) by day 10; NaN by day 40 |
+| heat only | 200 m/s at the pole row, level 24, by day 10; 605 m/s by day 20; NaN by day 30 |
+| momentum only | stable for 60 d (max \|u\| 16–18 m/s at the equator) |
+
+- **dinosaur's vertical HEAT diffusion is unstable in this state.** The failure is again a pole-row one. The same scheme ran stably for 500–1,000 d in the drag-free, high-shear branches.
+- Plausible mechanism, untested: with weak shear the Young–Read Richardson number is ill-conditioned, and in neutral or unstable columns K takes its maximum dz²/(3τ). That gives grid-point-scale heat-tendency structure the spectral transform resolves worst at the pole rows.
+- Isca runs the same scheme stably, so this is a second dinosaur-specific issue, alongside the Isca-IC start-up collapse.
+- Consequence: the top-level zigzag cannot simply be fixed by switching on Isca-matched vertical diffusion. dinosaur's heat vdiff needs fixing first.

@@ -50,6 +50,7 @@ ap.add_argument('--from', dest='from_ckpt', default=None)
 ap.add_argument('--tag', default='')
 ap.add_argument('--vdiff', action='store_true', help="Isca-matched vertical diffusion (Young-Read, heat + momentum, rich_prandtl=1), as in Isca's drag_full run")
 ap.add_argument('--save_days', type=float, default=10.0)
+ap.add_argument('--vdiff_mode', choices=['both', 'heat', 'momentum'], default='both')
 ap.add_argument('--ic', choices=['isca', 'gm'], default='isca', help="isca: Isca's zonal-mean T(p,lat) (unstable in dinosaur, see jet_discrepancy.md); gm: its cos-weighted global mean T(p), horizontally uniform")
 ap.add_argument('--no_sponge', action='store_true', help='diagnostic only')
 ap.add_argument('--trunc', type=int, choices=[42, 85, 170], default=85)
@@ -72,7 +73,7 @@ REDUCED_OMEGA = 1.0124e-4 / units.s
 REDUCED_GRAVITY = 7.77 * units.m / units.s**2
 REDUCED_SCALE = dinosaur.scales.Scale(REDUCED_RADIUS, 1 / (2 * REDUCED_OMEGA), 1 * units.kilogram, 1 * units.degK)
 
-BASE = f'smallJ_t85_validated{"_vdiff" if A.vdiff else ""}{"_refIC" if A.ref_t == "icgm" else ""}{"" if A.trunc == 85 else f"_T{A.trunc}"}{"_iscafilt" if A.isca_filter else ""}{"_nosponge" if A.no_sponge else ""}{"_gmIC" if A.ic == "gm" else ""}_del_flux_{A.del_flux:g}{A.tag}'
+BASE = f'smallJ_t85_validated{("_vdiff" + ("" if A.vdiff_mode == "both" else "_" + A.vdiff_mode)) if A.vdiff else ""}{"_refIC" if A.ref_t == "icgm" else ""}{"" if A.trunc == 85 else f"_T{A.trunc}"}{"_iscafilt" if A.isca_filter else ""}{"_nosponge" if A.no_sponge else ""}{"_gmIC" if A.ic == "gm" else ""}_del_flux_{A.del_flux:g}{A.tag}'
 RUNS = os.path.join(HERE, 'runs')
 NAME = BASE + ('_spinup' if A.phase == 'spinup' else '')
 OUT = os.path.join(RUNS, NAME)
@@ -162,7 +163,7 @@ def main():
   if A.vdiff:
     extra = [dinosaur.vertical_diffusion.make_step_filter(
         coords, physics_specs, ref_temps, dt_si=A.dt_min * units.minute,
-        rich_prandtl=1.0, diffuse_heat=True)]
+        rich_prandtl=0.0 if A.vdiff_mode == 'heat' else 1.0, diffuse_heat=A.vdiff_mode != 'momentum')]
   print(f'vdiff={A.vdiff}; save every {A.save_days} d', flush=True)
   print(f'{NAME}: phase={A.phase}, {total} d of this phase, dt={A.dt_min} min, del_flux={A.del_flux}, '
         f'start={start}; drag={DRAG_KWARGS}; sponge on; kappa={physics_specs.kappa:.4f}; '
