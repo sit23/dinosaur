@@ -122,7 +122,7 @@ def isca_ic(state, coords, physics_specs, ref_temps):
   t_nodal = np.broadcast_to(t_zm[:, None, :], (t_zm.shape[0],) + sin_lat.shape)
   t_nd = physics_specs.nondimensionalize(t_nodal * units.degK)
   t_var = (t_nd - np.asarray(ref_temps)[:, None, None]).astype(np.float32)
-  print(f'Isca IC: zonal-mean T {t_zm.min():.1f}-{t_zm.max():.1f} K, at rest', flush=True)
+  print(f'IC ({A.ic}): T {t_zm.min():.1f}-{t_zm.max():.1f} K, at rest', flush=True)
   return dataclasses.replace(state, temperature_variation=coords.horizontal.to_modal(t_var))
 
 
@@ -150,7 +150,7 @@ def main():
     start = f'spin-up checkpoint {SPINUP_CKPT}'
   else:
     state = isca_ic(state, coords, physics_specs, ref_temps)
-    start = 'Isca IC (col_240_0.0.nc, at rest)'
+    start = f"{'global-mean T(p) of' if A.ic == 'gm' else 'zonal-mean T of'} col_240_0.0.nc, at rest"
   total = A.days - (SPINUP_DAYS if (A.phase == 'main' and not A.from_ckpt) else 0)
   flux = dinosaur.grey_radiation.legendre_p2_internal_flux(
       FLUX0 * units.W / units.m**2, A.del_flux * units.W / units.m**2)

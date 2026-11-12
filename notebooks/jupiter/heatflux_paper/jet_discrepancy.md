@@ -319,3 +319,13 @@ Branch from the 10k drag-everywhere + sponge state with Isca κ and Isca-matched
 - Plausible mechanism, untested: with weak shear the Young–Read Richardson number is ill-conditioned, and in neutral or unstable columns K takes its maximum dz²/(3τ). That gives grid-point-scale heat-tendency structure the spectral transform resolves worst at the pole rows.
 - Isca runs the same scheme stably, so this is a second dinosaur-specific issue, alongside the Isca-IC start-up collapse.
 - Consequence: the top-level zigzag cannot simply be fixed by switching on Isca-matched vertical diffusion. dinosaur's heat vdiff needs fixing first.
+
+## Decision and long validation run (2026-11-12)
+
+- Stephen's check on (B): dinosaur's vertical diffusion is **already implicit**. It is a backward-Euler tridiagonal (Thomas) solve applied as an operator-split step filter, as in Isca's vert_diff_mod. So explicit stepping does not explain the heat-vdiff instability, which stays open.
+- **(A) taken.** Long validation run WITHOUT vertical diffusion, from the global-mean T(p) start (113–234 K, at rest). Config: drag everywhere + Isca sponge + Isca κ/R. Isca's staging: dt 5 min for 540 d, then dt 10 min to 27,000 d. Compare over days 25,200–27,000. Started 2026-11-12; stable through day 120.
+- Documented known differences:
+  1. the top-level polar zigzag inside the sponge (113/137 K vs Isca's 132/126 K at 85°), caused by the missing vertical heat mixing;
+  2. OPEN: the Isca-IC start-up collapse (θ-inconsistent top levels on the 8.4×-thick top layer);
+  3. OPEN: dinosaur's vertical heat diffusion is unstable at the pole row in the weak-shear drag-everywhere state.
+- Scheduled for next week as a dycore task: (C), the thick top layer / SB81-consistent top. It may fix 1 and 2, and the vdiff instability is to be re-tested after it.
