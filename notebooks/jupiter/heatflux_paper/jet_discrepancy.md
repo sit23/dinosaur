@@ -281,3 +281,26 @@ for very cold, strongly baroclinic tops. Not resolved.
 
   So the top-level zigzag in dinosaur's no-vdiff runs is the *missing vertical heat mixing* that Isca's run has. dinosaur's heat vdiff removes the zigzag but overshoots by ~30 K at levels 1–2. That is the previously noted top-interface diffusivity problem (K at the top interface 47–145 m²/s vs Isca's 0), measured in the drag-free, high-shear state.
 - **The start-up collapse from Isca's IC is a separate, transient problem:** sponge-driven adjustment in the first days, converged in dt. It does not arise from the global-mean start.
+
+## OPEN DYCORE ITEM: the Isca-IC start-up collapse (2026-11-12)
+
+Correction to the wording above: I first said the equilibrium top-level bias
+had the "same signature" as the start-up collapse. They are separate.
+- The equilibrium bias is the missing vertical heat diffusion: the top level is unforced in equilibrium.
+- The start-up collapse remains **unexplained**. Isca, in its matching configuration including vertical diffusion, survives the same IC, while dinosaur with vertical diffusion fails faster.
+
+**Best hypothesis (CPU test, `theta_consistency.py`):** dinosaur's T-equation vertical terms are not θ-conserving at the top two levels of this grid, so sponge-driven polar ascent produces spurious heating and cooling there.
+- The test compares, at the pole rows, the T-form "κTω/p (Durran 8.124) + centred σ̇ ∂T/∂σ" with the θ-form "(T/θ)(−σ̇ ∂θ/∂σ) + κT v·∇ln p_s" evaluated with the same σ̇.
+- On the diagE snapshots they differ by 5–20 K/day at level 0 and **up to ±290 K/day at level 1** (pole row, day 1).
+- A few rows equatorward (~82°) and lower down they agree to within a few K/day, apart from one −34 K/day case at level 1 on day 2.
+- The grid is strongly non-uniform exactly there. The uneven_sigma top layer (σ 0–0.0124) is **8.4× thicker** than the next (σ 0.0124–0.0139). The arithmetic centres jump from a spacing of 0.0070 to 0.0016.
+- Centred differences and Durran's α on such a jump are inconsistent with each other. Isca uses the same half levels, but SB81 log-pressure full levels and its own vertical advection, which plausibly handle the jump better.
+- The level-0/level-1 zigzag in equilibrium (113/137 K) fits the same pattern in weaker form.
+
+Caveats:
+- The θ-form check uses the same centred vertical advection and ignores horizontal p_s variation, so it is indicative, not exact.
+- It does not explain the resolution dependence by itself.
+
+Possible tests, none run (code changes, Stephen's call):
+(a) the same IC on a grid without the thick top layer, e.g. a uniform-in-log-σ top or an extra level splitting the top layer;
+(b) an energy/θ-consistent top-level treatment, SB81-style α₁ = ln 2 with log-mean full levels, in dinosaur's sigma core.
