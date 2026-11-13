@@ -74,7 +74,7 @@ REDUCED_GRAVITY = 7.77 * units.m / units.s**2
 REDUCED_SCALE = dinosaur.scales.Scale(REDUCED_RADIUS, 1 / (2 * REDUCED_OMEGA), 1 * units.kilogram, 1 * units.degK)
 
 BASE = f'smallJ_t85_validated{("_vdiff" + ("" if A.vdiff_mode == "both" else "_" + A.vdiff_mode)) if A.vdiff else ""}{"_refIC" if A.ref_t == "icgm" else ""}{"" if A.trunc == 85 else f"_T{A.trunc}"}{"_iscafilt" if A.isca_filter else ""}{"_nosponge" if A.no_sponge else ""}{"_gmIC" if A.ic == "gm" else ""}_del_flux_{A.del_flux:g}{A.tag}'
-RUNS = os.path.join(HERE, 'runs')
+RUNS = os.environ.get('DINO_RUNS_DIR', os.path.join(HERE, 'runs'))  # e.g. /disca/share/sit204/dinosaur_runs for big sweeps
 NAME = BASE + ('_spinup' if A.phase == 'spinup' else '')
 OUT = os.path.join(RUNS, NAME)
 SPINUP_CKPT = os.path.join(RUNS, BASE + '_spinup', BASE + '_spinup_checkpoint.npz')
