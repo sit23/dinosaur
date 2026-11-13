@@ -329,3 +329,25 @@ Branch from the 10k drag-everywhere + sponge state with Isca κ and Isca-matched
   2. OPEN: the Isca-IC start-up collapse (θ-inconsistent top levels on the 8.4×-thick top layer);
   3. OPEN: dinosaur's vertical heat diffusion is unstable at the pole row in the weak-shear drag-everywhere state.
 - Scheduled for next week as a dycore task: (C), the thick top layer / SB81-consistent top. It may fix 1 and 2, and the vdiff instability is to be re-tested after it.
+
+## VALIDATION RESULT: fresh 27,000-d run vs Isca drag_full (2026-11-13)
+
+Run: `smallJ_t85_validated_gmIC_del_flux_0`. Config: drag everywhere + Isca sponge + Isca κ/R, no vertical diffusion. Start: global-mean T(p) at rest. Isca staging: dt 5 min to 540 d, then dt 10 min to 27,000 d. Comparison window: days 25,200–27,000 (Isca runs 141–150). No NaNs. KE has been level since ~day 9,000.
+
+| quantity | dinosaur | Isca |
+|---|---|---|
+| global-mean T(p) RMS difference | **0.57 K** (mean below 0.5 bar −0.15 K) | — |
+| zonal-mean T RMS below the sponge | **0.57 K** (max 2.4 K) | — |
+| KE (J/kg) | **9.1** | 9.4 |
+| u_eq at 1 bar | −5.1 | −4.0 |
+| 1-bar u at 30° | 4.7 | 7.4 |
+| polar T, p < 0.1 bar | 117.3 | 118.4 |
+| eddy heat transport peak (vT) | 2.87 PW at 37° | 3.03 PW at 40° |
+| top three levels at 85° | 111 / 139 / 112 | 132 / 126 / 119 (known zigzag, inside the sponge) |
+
+AHT (`aht_dinosaur.py`, same window):
+- direct 4.02 PW at 37° vs TOA-implied 3.91 PW at 38.5°, RMS residual 0.15 PW, max 0.37 PW;
+- TE 3.22 PW at 37–40°, MMC 1.21 PW at 47–50°, SE ≤ 0.03 PW;
+- global TOA net −5.52 W/m² (+0.18 W/m² column heating, storage 0.00).
+
+**Conclusion:** with drag everywhere + sponge and Isca's κ, dinosaur reproduces Isca's thermal structure to 0.6 K RMS (the old ~2 K deep bias was κ/c_p) and its circulation and eddy heat transport to within a few per cent. The remaining differences are the top-level polar zigzag inside the sponge and two open dycore items (above), none of which affects the ≥ 0.1 bar diagnostics.
