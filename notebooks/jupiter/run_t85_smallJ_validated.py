@@ -171,7 +171,7 @@ def main():
   jgu.run_integration_chunked(
       equations, coords, physics_specs, state, ref_temps,
       output_dir=OUT, exp_name=NAME, dt_si=A.dt_min * units.minute,
-      save_every=A.save_days * units.day, checkpoint_every=A.ckpt_days * units.day,
+      save_every=round(A.save_days * 86400) * units.s, checkpoint_every=round(A.ckpt_days * 86400) * units.s,
       total_time=total * units.day, resume=True,
       **(dict(filter_type='exponential', filter_tau=physics_specs.nondimensionalize(7200 * units.s),
               filter_order=2, filter_cutoff=60 / 85) if A.isca_filter else dict(filter_type='per_field_diffusion')),
