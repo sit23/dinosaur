@@ -17,12 +17,34 @@
 - --ref_t icgm, i.e. ref_temps near the actual profile: blew up from the Isca IC (jet_discrepancy.md:252). It also changes the semi-implicit operator.
 - float64 on the A40: FP64 runs at 1/32 rate.
 
-## Proposed fix (not implemented)
-Store T_var relative to a per-level constant C (the current equilibrium mean, l=0 only), but keep the semi-implicit operator L and ref_temps unchanged. Wrap the equations as follows:
-- explicit'(x) = F(x + C)
-- implicit'(x) = L(x + C)
-- implicit_inverse'(y, γ) = inv(y, γ) + [inv(C, γ) − C], where the bracket is a constant precomputed in float64.
+## Reconciling with the sweep's "deep T still cooling" (director's condition 1)
+t00_from_chunks.py computes the exact Gauss-quadrature global mean per level from every saved 10-d snapshot of the sweep runs (days 0–10,000, starting from the validated equilibrium). The cos(lat)-weighted means used by sweep_drift.py agree to ≤ 2e-4 K, so weighting is not the issue.
 
-Converting a checkpoint is one subtraction. The dynamics are unchanged apart from rounding. Then T00 is small and its ulp is about 1e-8 to 1e-9.
+| level | del_flux 0: change over 10,000 d | del_flux +8: change | +8: snapshots that moved > 1e-4 K |
+|---|---|---|---|
+| 0 (top) | 0.00000 K | 0.00000 K | 0 / 999 |
+| 10 | 0.00000 K | −0.119 K | 18 / 999 |
+| 20 | −0.012 K | −0.008 K | 4 / 999 |
+| 30 | −0.015 K | −0.342 K | 257 / 999 |
+| 35 | −0.016 K | −0.716 K | 362 / 999 |
+| 39 (bottom) | −0.017 K | −1.58 K | 900 / 999 |
 
-Test: rerun test_t00_deadband (T00 should change most steps). Then run a ~2k-d branch from the −8 and 0 equilibria, and check the T(p) drift, the TOA/energy closure and the AHT mismatch. The KE-to-heat term then moves inside the RK step as an explicit forcing.
+So the deadband bites near equilibrium only.
+- A level's mean T moves while its net global-mean heating exceeds about 0.5 ulp per step (or occasionally does, through transient fluctuations), and stalls once the imbalance falls below that.
+- +8 starts far from its new equilibrium, so its deep levels moved by up to 1.6 K. The upper levels never moved, at either del_flux.
+- The late +4/+8 "cooling of ~0.04 K per 1,000 d" is this deadband-limited creep, not a physical relaxation. The fitted τ of 7,800–10,000 d has no physical meaning.
+- At del_flux 0 the profile was frozen throughout. "Equilibrated" meant "stalled".
+- Data: /disca/share/sit204/dinosaur_runs/t00_series_df{0,8}.npz.
+
+## Fix (implemented, commit b2f5b28): `--t00_offset`
+- jgu.imex_rk_sil3_t00_offset is an exact clone of dinosaur's IMEX-RK (SIL3 tableau captured from imex_rk_sil3). It returns the increment Δ instead of y0 + Δ.
+- The state carried between steps is y′ = y − C, where C is the per-level l=0 T at the start of the run. Each step evaluates every stage on y′ + C exactly as before, then sets y′ ← y′ + Δ. The carrier's l=0 entries are small (their ulp is ~|drift| × 6e-8), so the increments survive.
+- Filters act on y′ unchanged, since the per-field filters scale l=0 by exactly 1. Saved chunks and checkpoints get +C added back, so the file formats are unchanged.
+- This is the "keep only the 40 l=0 numbers precise" variant the director suggested. It needs no float64 and no change to dinosaur itself; the precision comes from storing the offset separately. Each restart re-bases C, which costs one rounding per checkpoint at most, not one per step.
+- The post-step KE-to-heat filter (--keheat) now works as well: its heat lands on the carrier.
+- Tests (test_t00_deadband.py, −8 equilibrium):
+  - T00 changed on 100/100 steps at all 40 levels (it was 0/100).
+  - One step matches the original to rounding: vorticity is bit-identical; divergence, ps and T differ by ≤ 1e-6 K because the final sum is associated differently.
+
+## Branch tests (condition 3): running
+run_t00_branches.sh: 2,000 d from the 0 and −8 sweep end states, first with --t00_offset alone, then with --t00_offset --keheat. GPU, sequential, alongside T170. Status: /disca/share/sit204/dinosaur_runs/T00BR.status; done-file T00BR.done.
