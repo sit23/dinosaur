@@ -540,6 +540,46 @@ def per_field_horizontal_diffusion_step_filter(
   return filter_fn
 
 
+def ke_conserving_vor_div_step_filter(
+    grid: 'dinosaur.spherical_harmonic.Grid',
+    dt: float,
+    div_tau: float,
+    div_order: int,
+    vor_tau: float,
+    vor_order: int,
+    cp: float,
+):
+  """Per-field diffusion of divergence and vorticity that returns the kinetic
+  energy it removes as heat, locally (per grid point and level).
+
+  dKE = KE(before) - KE(after) is computed on the nodal grid from the true
+  (u, v) (clip=False, so the top mode, which is damped hardest, is
+  included); temperature_variation gains to_modal(dKE / cp). Pointwise dKE
+  can be negative; that is the usual frictional-heating form and is
+  mass-consistent because surface pressure is not filtered here. Run the
+  temperature filter BEFORE this one, so the returned heat is not itself
+  smoothed by it. All quantities are nondimensional (cp = R / kappa).
+  """
+  div_filter = per_field_horizontal_diffusion_step_filter(
+      grid, dt, tau=div_tau, order=div_order, field_name='divergence')
+  vor_filter = per_field_horizontal_diffusion_step_filter(
+      grid, dt, tau=vor_tau, order=vor_order, field_name='vorticity')
+
+  def ke(state):
+    u, v = dinosaur.spherical_harmonic.vor_div_to_uv_nodal(
+        grid, state.vorticity, state.divergence, clip=False)
+    return 0.5 * (u**2 + v**2)
+
+  def filter_fn(u, u_next):
+    ke_before = ke(u_next)
+    filtered = vor_filter(u, div_filter(u, u_next))
+    heat = grid.to_modal((ke_before - ke(filtered)) / cp)
+    return dataclasses.replace(
+        filtered, temperature_variation=filtered.temperature_variation + heat)
+
+  return filter_fn
+
+
 def conserve_global_mean_ps_step_filter():
   """Resets the global-mean (l=0, m=0) mode of log_surface_pressure to its
   pre-step value after every filter application, preventing spurious mass
@@ -776,7 +816,7 @@ def run_integration_chunked(
             order=filter_order,
         ),
     ]
-  elif filter_type == 'per_field_diffusion':
+  elif filter_type in ('per_field_diffusion', 'per_field_diffusion_keheat'):
     div_tau_nondim = physics_specs.nondimensionalize(
         div_tau if div_tau is not None else 2 * units.hour
     )
@@ -786,21 +826,34 @@ def run_integration_chunked(
     temp_tau_nondim = physics_specs.nondimensionalize(
         temp_tau if temp_tau is not None else 24 * units.hour
     )
-    filters = [
-        conserve_global_mean_ps_step_filter(),
-        per_field_horizontal_diffusion_step_filter(
-            coords.horizontal, dt, tau=div_tau_nondim, order=div_order,
-            field_name='divergence',
-        ),
-        per_field_horizontal_diffusion_step_filter(
-            coords.horizontal, dt, tau=vor_tau_nondim, order=vor_order,
-            field_name='vorticity',
-        ),
-        per_field_horizontal_diffusion_step_filter(
-            coords.horizontal, dt, tau=temp_tau_nondim, order=temp_order,
-            field_name='temperature_variation',
-        ),
-    ]
+    if filter_type == 'per_field_diffusion_keheat':
+      filters = [
+          conserve_global_mean_ps_step_filter(),
+          per_field_horizontal_diffusion_step_filter(
+              coords.horizontal, dt, tau=temp_tau_nondim, order=temp_order,
+              field_name='temperature_variation',
+          ),
+          ke_conserving_vor_div_step_filter(
+              coords.horizontal, dt, div_tau_nondim, div_order,
+              vor_tau_nondim, vor_order, cp=physics_specs.R / physics_specs.kappa,
+          ),
+      ]
+    else:
+      filters = [
+          conserve_global_mean_ps_step_filter(),
+          per_field_horizontal_diffusion_step_filter(
+              coords.horizontal, dt, tau=div_tau_nondim, order=div_order,
+              field_name='divergence',
+          ),
+          per_field_horizontal_diffusion_step_filter(
+              coords.horizontal, dt, tau=vor_tau_nondim, order=vor_order,
+              field_name='vorticity',
+          ),
+          per_field_horizontal_diffusion_step_filter(
+              coords.horizontal, dt, tau=temp_tau_nondim, order=temp_order,
+              field_name='temperature_variation',
+          ),
+      ]
   else:
     raise ValueError(f'unknown filter_type {filter_type!r}')
   if extra_filters:
