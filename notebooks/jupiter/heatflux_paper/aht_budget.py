@@ -39,7 +39,7 @@ def scaling(grid, tau, order):
 def main():
   run_dir, lo, hi = sys.argv[1], float(sys.argv[2]), float(sys.argv[3])
   every = int(sys.argv[4]) if len(sys.argv) > 4 else 5
-  pl = ad.Planet()
+  pl = ad.Planet(kappa=float(os.environ.get('KAPPA', 0.29)), cp=float(os.environ.get('CP', 13000.0)), del_flux=float(os.environ.get('DEL_FLUX', 0.0)))
   grid = sh.Grid.construct(max_wavenumber=85, gaussian_nodes=64)
   sc = {k: scaling(grid, *v) for k, v in FILTERS.items()}
   files = ad.run_files(run_dir, lo, hi)
