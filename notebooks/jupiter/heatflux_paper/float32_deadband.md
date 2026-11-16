@@ -46,5 +46,25 @@ So the deadband bites near equilibrium only.
   - T00 changed on 100/100 steps at all 40 levels (it was 0/100).
   - One step matches the original to rounding: vorticity is bit-identical; divergence, ps and T differ by ≤ 1e-6 K because the final sum is associated differently.
 
-## Branch tests (condition 3): running
-run_t00_branches.sh: 2,000 d from the 0 and −8 sweep end states, first with --t00_offset alone, then with --t00_offset --keheat. GPU, sequential, alongside T170. Status: /disca/share/sit204/dinosaur_runs/T00BR.status; done-file T00BR.done.
+## Branch tests (condition 3)
+- First attempt (2026-11-16 evening): the T85 branch on the GPU alongside T170 slowed T170 from 612 s to 1,310 s per chunk, more than 2×. I stopped it after 200 d. CPU (16 cores) needs over 10 min per 5 d, which is impractical.
+- So run_t00_branches.sh now auto-starts when T170.done appears: a detached `until` loop, PID 2481038, which can be cancelled with kill.
+  - Runs: 0 and −8, each with --t00_offset and with --t00_offset --keheat, 2,000 d each, ~53 min each on a free GPU.
+  - The df0 --t00_offset run resumes from its 200-d checkpoint.
+- **First 200 d of the del_flux 0 fixed branch** (branch_compare.py; control = sweep days 9,010–9,950):
+
+| metric | control (frozen) | fixed, days 10–200 |
+|---|---|---|
+| storage (W/m²) | +0.003 | **−1.17** |
+| column heating (W/m²) | +0.178 | +0.185 |
+| implied numerical sink (heating − storage) | 0.18 | **1.36** |
+| global-mean T change at levels 10/20/39 | 0.000/0.000/+0.005 K | −0.07/−0.08/−0.04 K in 190 d |
+| KE | 9.51 | 9.74 |
+| jets (NH, 1 bar) | 17.5/35.7/56.7 | unchanged |
+| polar cap EKE 70–85N | 1.42 | 1.79 (200-d mean, noisy) |
+| AHT direct / implied (PW) | 4.09 / 3.93 | 4.46 / 3.93 |
+
+- Interpretation:
+  - Once the deadband is removed, the column cools at ~1.2 W/m². The real numerical sink is ~1.4 W/m², which matches the filters' KE loss (1.1–1.5 W/m²). The "0.15–0.2 W/m² sink" was an artefact of the frozen mean.
+  - So --keheat (returning the KE as heat) is needed for a closed energy budget. The fix alone will let the model cool until the TOA rebalances against the sink.
+  - The 2,000-d runs will show how far T(p) moves and whether jets, EKE and AHT shift.
