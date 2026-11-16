@@ -54,6 +54,7 @@ ap.add_argument('--vdiff_mode', choices=['both', 'heat', 'momentum'], default='b
 ap.add_argument('--ic', choices=['isca', 'gm'], default='isca', help="isca: Isca's zonal-mean T(p,lat) (unstable in dinosaur, see jet_discrepancy.md); gm: its cos-weighted global mean T(p), horizontally uniform")
 ap.add_argument('--no_sponge', action='store_true', help='diagnostic only')
 ap.add_argument('--trunc', type=int, choices=[42, 85, 170], default=85)
+ap.add_argument('--t00_offset', action='store_true', help='store T l=0 relative to its start value (fixes the float32 deadband)')
 ap.add_argument('--keheat', action='store_true', help='per-field filter that returns the vor/div-filter KE loss as local heat')
 ap.add_argument('--isca_filter', action='store_true', help="Isca's exponential_cutoff damping (cutoff 60/85, order 4, 7200 s) instead of the per-field filter")
 ap.add_argument('--ref_t', choices=['iso288', 'icgm'], default='iso288', help='semi-implicit reference temperature: isothermal 288 K (jgu default, all runs so far) or the global-mean T(p) of the Isca IC')
@@ -74,7 +75,7 @@ REDUCED_OMEGA = 1.0124e-4 / units.s
 REDUCED_GRAVITY = 7.77 * units.m / units.s**2
 REDUCED_SCALE = dinosaur.scales.Scale(REDUCED_RADIUS, 1 / (2 * REDUCED_OMEGA), 1 * units.kilogram, 1 * units.degK)
 
-BASE = f'smallJ_t85_validated{("_vdiff" + ("" if A.vdiff_mode == "both" else "_" + A.vdiff_mode)) if A.vdiff else ""}{"_refIC" if A.ref_t == "icgm" else ""}{"" if A.trunc == 85 else f"_T{A.trunc}"}{"_iscafilt" if A.isca_filter else ""}{"_keheat" if A.keheat else ""}{"_nosponge" if A.no_sponge else ""}{"_gmIC" if A.ic == "gm" else ""}_del_flux_{A.del_flux:g}{A.tag}'
+BASE = f'smallJ_t85_validated{("_vdiff" + ("" if A.vdiff_mode == "both" else "_" + A.vdiff_mode)) if A.vdiff else ""}{"_refIC" if A.ref_t == "icgm" else ""}{"" if A.trunc == 85 else f"_T{A.trunc}"}{"_iscafilt" if A.isca_filter else ""}{"_keheat" if A.keheat else ""}{"_t00off" if A.t00_offset else ""}{"_nosponge" if A.no_sponge else ""}{"_gmIC" if A.ic == "gm" else ""}_del_flux_{A.del_flux:g}{A.tag}'
 RUNS = os.environ.get('DINO_RUNS_DIR', os.path.join(HERE, 'runs'))  # e.g. /disca/share/sit204/dinosaur_runs for big sweeps
 NAME = BASE + ('_spinup' if A.phase == 'spinup' else '')
 OUT = os.path.join(RUNS, NAME)
@@ -176,7 +177,7 @@ def main():
       total_time=total * units.day, resume=True,
       **(dict(filter_type='exponential', filter_tau=physics_specs.nondimensionalize(7200 * units.s),
               filter_order=2, filter_cutoff=60 / 85) if A.isca_filter else dict(filter_type='per_field_diffusion_keheat' if A.keheat else 'per_field_diffusion')),
-      extra_filters=extra)
+      extra_filters=extra, t00_offset=A.t00_offset)
 
 
 if __name__ == '__main__':

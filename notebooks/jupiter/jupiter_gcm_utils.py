@@ -17,6 +17,7 @@ import dinosaur
 import jax
 import jax.numpy as jnp
 import numpy as np
+import tree_math
 import xarray
 
 units = dinosaur.scales.units
@@ -580,6 +581,68 @@ def ke_conserving_vor_div_step_filter(
   return filter_fn
 
 
+def _sil3_tableau():
+  """The SIL3 Butcher tableau, captured from dinosaur's own imex_rk_sil3."""
+  ti = dinosaur.time_integration
+  captured = {}
+  orig = ti.imex_runge_kutta
+  ti.imex_runge_kutta = lambda tableau, equation, time_step: captured.setdefault('t', tableau)
+  try:
+    ti.imex_rk_sil3(None, 1.0)
+  finally:
+    ti.imex_runge_kutta = orig
+  return captured['t']
+
+
+def shift_t00(state, offset, sign=1):
+  """Adds sign * offset[level] to temperature_variation[..., level, 0, 0]."""
+  t = state.temperature_variation
+  return dataclasses.replace(
+      state, temperature_variation=t.at[..., 0, 0].add(sign * jnp.asarray(offset, t.dtype)))
+
+
+def imex_rk_sil3_t00_offset(equation, time_step, t00_offset):
+  """SIL3 step on a carrier state whose temperature_variation l=0 coefficients
+  are stored relative to the per-level constants `t00_offset` (C, [levels]).
+
+  Why: with T_var ~100-170 K below ref_temps, the l=0 coefficient's float32 ulp
+  (~6e-5 K) exceeds the per-step global-mean tendency near equilibrium, so
+  `y0 + increment` rounds the global-mean heating to zero every step (see
+  heatflux_paper/float32_deadband.md). Here every stage is evaluated on the full
+  state y' + C exactly as in dinosaur's imex_runge_kutta, but the increment is
+  added to the small carrier y'. Equations, semi-implicit operator and filters
+  are unchanged (the per-field filters scale l=0 by exactly 1).
+  """
+  tab = _sil3_tableau()
+  dt = time_step
+  F = tree_math.unwrap(equation.explicit_terms)
+  G = tree_math.unwrap(equation.implicit_terms)
+  G_inv = tree_math.unwrap(equation.implicit_inverse, vector_argnums=0)
+  a_ex, a_im, b_ex, b_im = tab.a_ex, tab.a_im, tab.b_ex, tab.b_im
+  n = len(b_ex)
+
+  @tree_math.wrap
+  def increment(y0):
+    f, g = [None] * n, [None] * n
+    f[0], g[0] = F(y0), G(y0)
+    for i in range(1, n):
+      ex = dt * sum(a_ex[i-1][j] * f[j] for j in range(i) if a_ex[i-1][j])
+      im = dt * sum(a_im[i-1][j] * g[j] for j in range(i) if a_im[i-1][j])
+      Y = G_inv(y0 + ex + im, dt * a_im[i-1][i])
+      if any(a_ex[j][i] for j in range(i, n - 1)) or b_ex[i]:
+        f[i] = F(Y)
+      if any(a_im[j][i] for j in range(i, n - 1)) or b_im[i]:
+        g[i] = G(Y)
+    return (dt * sum(b_ex[j] * f[j] for j in range(n) if b_ex[j])
+            + dt * sum(b_im[j] * g[j] for j in range(n) if b_im[j]))
+
+  def step_fn(y_carrier):
+    inc = increment(shift_t00(y_carrier, t00_offset))
+    return jax.tree_util.tree_map(lambda a, b: a + b, y_carrier, inc)
+
+  return step_fn
+
+
 def conserve_global_mean_ps_step_filter():
   """Resets the global-mean (l=0, m=0) mode of log_surface_pressure to its
   pre-step value after every filter application, preventing spurious mass
@@ -632,6 +695,7 @@ def run_integration_chunked(
     temp_order: int = 2,
     resume: bool = True,
     extra_filters: list | None = None,
+    t00_offset: bool = False,
 ):
   """Runs a long integration in checkpointed chunks.
 
@@ -765,6 +829,8 @@ def run_integration_chunked(
       'filter_type': filter_type,
       'has_extra_filters': bool(extra_filters),
   }
+  if t00_offset:
+    config['t00_offset'] = True
 
   start_chunk = 0
   state = initial_state
@@ -796,7 +862,13 @@ def run_integration_chunked(
       print(f'resume=False: overwriting existing checkpoint at {checkpoint_path}.')
 
   dt = physics_specs.nondimensionalize(dt_si)
-  step_fn = dinosaur.time_integration.imex_rk_sil3(equations, dt)
+  if t00_offset:
+    t00_c = np.asarray(state.temperature_variation)[:, 0, 0].astype(np.float32)  # per-level C
+    step_fn = imex_rk_sil3_t00_offset(equations, dt, t00_c)
+    state = shift_t00(state, t00_c, -1)  # carrier: l=0 of T stored relative to C
+    print(f't00_offset on: C {t00_c.min():.2f}..{t00_c.max():.2f} (nondim)', flush=True)
+  else:
+    step_fn = dinosaur.time_integration.imex_rk_sil3(equations, dt)
   if filter_type == 'exponential':
     filters = [
         dinosaur.time_integration.exponential_step_filter(
@@ -879,7 +951,7 @@ def run_integration_chunked(
     ds = trajectory_to_xarray(
         coords,
         physics_specs,
-        jax.device_get(trajectory),
+        jax.device_get(shift_t00(trajectory, t00_c) if t00_offset else trajectory),
         times_days * units.day,
         ref_temps,
     )
@@ -888,7 +960,7 @@ def run_integration_chunked(
 
     meta = dict(config)
     meta['chunks_completed'] = chunk_index + 1
-    save_checkpoint(checkpoint_path, state, meta)
+    save_checkpoint(checkpoint_path, shift_t00(state, t00_c) if t00_offset else state, meta)
 
     if not _all_finite(state):
       raise FloatingPointError(

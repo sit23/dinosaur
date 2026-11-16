@@ -24,15 +24,29 @@ nd = lambda h: ps_.nondimensionalize(h * units.hour)
 pf = lambda tau, o, f: jgu.per_field_horizontal_diffusion_step_filter(coords.horizontal, dt, tau=nd(tau), order=o, field_name=f)
 filters = [jgu.conserve_global_mean_ps_step_filter(), pf(2, 1, 'divergence'), pf(12, 2, 'vorticity'), pf(24, 2, 'temperature_variation')]
 step = jax.jit(d.time_integration.step_with_filters(d.time_integration.imex_rk_sil3(d.time_integration.compose_equations(eqs), dt), filters))
-T = [np.asarray(state.temperature_variation[:, 0, 0])]
-for i in range(N):
-  state = step(state); T.append(np.asarray(state.temperature_variation[:, 0, 0]))
-T = np.array(T); ch = (np.diff(T, axis=0) != 0).sum(0)
+if os.environ.get('T00OFF'):
+  C = np.asarray(state.temperature_variation)[:, 0, 0].astype(np.float32)
+  cstep = jax.jit(d.time_integration.step_with_filters(jgu.imex_rk_sil3_t00_offset(d.time_integration.compose_equations(eqs), dt, C), filters))
+  ref1 = step(state); car = jgu.shift_t00(state, C, -1); c1 = jgu.shift_t00(cstep(car), C)
+  same = {k: bool(jnp.array_equal(getattr(ref1, k), getattr(c1, k))) for k in ('vorticity', 'divergence', 'log_surface_pressure')}
+  tv = jnp.abs(ref1.temperature_variation - c1.temperature_variation).at[:, 0, 0].set(0)
+  print('one step vs original: identical', same, '; max |dT| off l=0:', float(tv.max()))
+  T = [np.zeros(len(C), np.float64)]
+  for i in range(N):
+    car = cstep(car); T.append(np.asarray(car.temperature_variation[:, 0, 0], np.float64))
+  T = np.array(T) + C[None].astype(np.float64)
+  state = jgu.shift_t00(car, C)
+else:
+  T = [np.asarray(state.temperature_variation[:, 0, 0])]
+  for i in range(N):
+    state = step(state); T.append(np.asarray(state.temperature_variation[:, 0, 0]))
+  T = np.array(T); ch = (np.diff(T, axis=0) != 0).sum(0)
 tn = np.asarray(coords.horizontal.to_nodal(state.temperature_variation)).mean((1, 2))
+ch = (np.diff(T, axis=0) != 0).sum(0)
 print('dtype', T.dtype, '; steps with T00 change per level (of', N, '):'); print(ch)
 print('min over levels', ch.min(), 'at level', ch.argmin())
 print('nodal-mean T_var per level (K, approx, unweighted):', np.round(ps_.dimensionalize(tn, units.degK).magnitude[[0, 10, 20, 30, 39]], 1))
-print('mean |dT00| per step per level / ulp:', np.round((np.abs(np.diff(T, axis=0)).mean(0) / np.abs(np.spacing(T[0])))[[0, 5, 10, 20, 30, 39]], 2))
+print('mean |dT00| per step per level / float32 ulp of full T00:', np.round((np.abs(np.diff(T, axis=0)).mean(0) / np.abs(np.spacing(T[0].astype(np.float32))))[[0, 5, 10, 20, 30, 39]], 2))
 eq = d.time_integration.compose_equations(eqs)
 tend = jax.tree_util.tree_map(lambda a, b: a + b, eq.explicit_terms(state), eq.implicit_terms(state))
 dT00 = np.asarray(tend.temperature_variation[:, 0, 0]) * dt          # per-step change, nondim modal
