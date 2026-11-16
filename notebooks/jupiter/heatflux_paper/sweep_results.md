@@ -71,3 +71,23 @@ Caveats:
 - The adjustment is small next to the 4.5 K equator–pole contrast, and KE shows no trend. It should be stated in the paper, or the +4/+8 runs extended by ~10,000 d (~9 GPU-h) if Stephen wants them fully equilibrated.
 
 **(5) Summary figure:** `fig_sweep_summary.png` shows 1-bar zonal-mean u, 1-bar EKE and total northward AHT vs latitude for all five runs. It uses a diverging blue–grey–red scale for del_flux, and the pole-row EKE spike is annotated. The palette was not run through the colourblind validator (no Node on this machine); it uses the reference diverging pair.
+
+## Snapshot vortex census (T85, no tracking; `vortex_census.py`, 2026-11-16)
+
+Method:
+- Connected regions poleward of 50° at ~1 bar where ζ′ = ζ − [ζ] exceeds 2× that snapshot's std of ζ′ (50–87.5°), with ≥ 4 grid points; periodic in longitude.
+- Cyclonic = ζ′ has the sign of f.
+- The pole-most 2 rows are excluded.
+- 40 snapshots, one per 50 d, from the last 2,000 d.
+
+| del_flux | cyclones / hemisphere | anticyclones / hemisphere | median radius (km) | median peak \|ζ′\| (s⁻¹) | mean \|lat\| | pole-row \|ζ′\| / band std |
+|---|---|---|---|---|---|---|
+| −8 | **9.6** | **4.1** | 375 / 343 | 6.3e-6 | **75°** | 0.70 |
+| −4 | 13.7 | 11.5 | 512 / 521 | 6.6e-6 | 66° | 0.56 |
+| 0 | 18.8 | 18.4 | 579 / 581 | 9.8e-6 | 60° | 0.41 |
+| +4 | 17.3 | 16.7 | 656 / 669 | 1.1e-5 | 61° | 0.35 |
+| +8 | 15.2 | 13.7 | 697 / 705 | 1.1e-5 | 61° | 0.18 |
+
+- Vortex size grows with del_flux (375 → 700 km), and so does peak |ζ′|.
+- **Hint of a cyclone preference at high latitude for pole-enhanced flux** (−8: 2.3 : 1 cyclones to anticyclones, centred at 75°). The other runs are symmetric.
+- Caveats: the −8 vortices are near grid scale at T85 (grid ~630 km). The threshold is relative to each run's own variability. The pole-row signal relative to the band grows for pole-enhanced flux (0.70 vs 0.18). All of this is to be re-checked at T170, with the pole rows reported separately.
