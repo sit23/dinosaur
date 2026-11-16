@@ -70,7 +70,7 @@ Caveats:
 - So 10,000 d is ~1 τ_rad. That is enough for the negative and uniform runs. The +4/+8 deep layers are still cooling slowly (≤ 0.33 K remaining, ~0.04 K per 1,000 d now).
 - The adjustment is small next to the 4.5 K equator–pole contrast, and KE shows no trend. It should be stated in the paper, or the +4/+8 runs extended by ~10,000 d (~9 GPU-h) if Stephen wants them fully equilibrated.
 
-**(5) Summary figure:** `fig_sweep_summary.png` shows 1-bar zonal-mean u, 1-bar EKE and total northward AHT vs latitude for all five runs. It uses a diverging blue–grey–red scale for del_flux, and the pole-row EKE spike is annotated. The palette was not run through the colourblind validator (no Node on this machine); it uses the reference diverging pair.
+**(5) Summary figure:** `fig_sweep_summary.png` shows 1-bar zonal-mean u, 1-bar EKE and total northward AHT vs latitude for all five runs. It uses a diverging blue–grey–red scale for del_flux, and the pole-row EKE spike is annotated at both poles. Input: /disca/share/sit204/dinosaur_runs/sweep_summary_T85.npz (from sweep_analysis.py). The palette was not run through the colourblind validator (no Node on this machine); it uses the reference diverging pair.
 
 ## Snapshot vortex census (T85, no tracking; `vortex_census.py`, 2026-11-16)
 
