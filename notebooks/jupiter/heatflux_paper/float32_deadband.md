@@ -89,8 +89,11 @@ So the deadband bites near equilibrium only.
 - **KE:** rises 14 % (0) and 16 % (−8) with keheat and is still rising. So the sweep's KE values carry a numerics uncertainty of at least 10–15 %.
 - **Jets:** at 0, the jets move poleward by about one grid row (1.4°). −8 has no jets in any variant.
 - **Polar cap EKE (70–85N, pole rows excluded):** 0: 1.42 → 1.67 (+18 %); −8: unchanged (0.75). The pole-row EKE is noisy (10–38 across runs), consistent with the known pole-row spike.
-- **AHT:** at −8, keheat closes the peak mismatch (direct 0.66 vs implied 0.67; the control was 0.84 vs 0.68).
-  - At 0, direct now exceeds implied by 0.59 PW (15 %; the control was 0.16). "Implied" assumes steady state, and storage is now +0.24 W/m², so part of the gap is the run not being in equilibrium. Recheck once it has equilibrated.
+- **AHT: the regional closure does not improve, even though the global budget closes.**
+  - RMS(direct − implied) across latitudes is unchanged in every variant: −8 control 0.59 PW, fix 0.55/0.52, keheat 0.58/0.58; 0 control 0.15, fix 0.14/0.14, keheat 0.12/0.15.
+  - At −8 the keheat peaks agree (0.66 vs 0.67 PW), but that is a coincidence of peak values. **The handover's attribution of the −8 AHT mismatch to the filter KE sink is WITHDRAWN.**
+  - "Implied" subtracts the global mean, so uniform storage cancels. Subtracting the zonal-mean storage (aht_storage_check.py; first/last snapshot of the window) does not help. At 0 keheat the implied value becomes 3.67 vs direct 4.54 PW, worse. That storage estimate is noisy (zonal range up to −2.5…+1 W/m²).
+  - So the 0.6 PW gap at 0 keheat is unexplained. Open item.
 - **Vortex census:**
 
 | run | cyclones per hemisphere | anticyclones per hemisphere | median radius (km) |
@@ -101,7 +104,15 @@ So the deadband bites near equilibrium only.
 | −8 keheat | 9.3 | 5.1 | 376 / 343 |
 
   So the −8 cyclone preference and the size-vs-del_flux trend survive.
-- **Verdict:**
-  - The sweep's qualitative conclusions are large effects against these 10–20 % changes: KE ×6 and AHT 0.8 → 8.4 PW from −8 to +8, the last-jet latitude trend, vortex size growing with del_flux, and the −8 cyclone preference.
-  - Its quantitative numbers (KE, AHT peaks, polar EKE, the drift/τ claims, and the closure) are not reliable. A paper needs the sweep rerun with fix+keheat, long enough to re-equilibrate the deep levels.
-  - ±4 and +8 were not tested. +8 moved its deep T the most under the deadband, so it may shift more.
+- **Verdict (tested: del_flux 0 and −8 only):**
+  - The 0 and −8 behaviour survives at the qualitative level: the −8 cyclone preference, the vortex sizes, the absence of jets at −8, and the jet latitudes at 0 (within one grid row).
+  - The quantitative values move by 10–20 %, and KE is still rising at 2,000 d, so that is a lower bound, not the equilibrium change.
+  - The headline sweep effects need +4/+8: KE ×6, AHT 0.8 → 8.4 PW, and the last jet at 58/64/71°. They are large enough that they probably survive, but they are **untested**. +8 is the run whose deep T moved most under the deadband.
+- **Validation:** the Isca comparison (T RMS 0.57 K etc.) compared a frozen-mean dinosaur against float64 Isca, so it must be redone.
+  - The Isca-comparable config is fix-only if Isca's spectral damping does not return KE as heat (to be checked in Isca's source). The paper config is fix+keheat.
+  - Proposal: revalidate fix-only against Isca, and show that fix+keheat differs from it only by the budget term.
+- **Pole-row EKE at 0** rises in both fixed variants (10 → 22 with the fix, → 38 with keheat). Its cos-weight is about 0.02, so it doesn't drive the global KE. But (C) items 1 and 4 (top layer, pole-row spike) matter more now that T00 moves.
+- **Cost:** the branches took 153–183 s per 50-d chunk. That is not caused by the fix: an unmodified run on the idle GPU (2026-11-17) also took 153–190 s, against 80 s when the sweep ran. Probably host-CPU contention (load ~50) on this small, dispatch-bound model; not confirmed. T170 stayed at 612 s per chunk, so T170 costs are unchanged (3.8 GPU-h per 1,000 d).
+- **Recommendation:**
+  - Branch rather than restart. Continue the T170 −8 5,000-d checkpoint and the five T85 sweep end states with --t00_offset --keheat; the dynamics are already spun up. The deep T needs ≫ 2,000 d to re-equilibrate either way.
+  - Before relaunching T170 in that config, do the pole-row and top-layer work, (C) items 1 and 4, or decide explicitly to defer them.
