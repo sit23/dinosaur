@@ -68,3 +68,40 @@ So the deadband bites near equilibrium only.
   - Once the deadband is removed, the column cools at ~1.2 W/m². The real numerical sink is ~1.4 W/m², which matches the filters' KE loss (1.1–1.5 W/m²). The "0.15–0.2 W/m² sink" was an artefact of the frozen mean.
   - So --keheat (returning the KE as heat) is needed for a closed energy budget. The fix alone will let the model cool until the TOA rebalances against the sink.
   - The 2,000-d runs will show how far T(p) moves and whether jets, EKE and AHT shift.
+
+## Branch results (2,000 d each, 2026-11-17)
+- Control = sweep days 9,010–9,950 (frozen mean). a = branch days 10–950, b = days 1,010–1,950. Produced by branch_compare.py and vortex_census.py (last 1,000 d).
+- Implied numerical sink = column heating − storage (W/m²):
+
+| run | storage a / b | sink a / b | deep T (lev 39) trend | KE ctl → a → b | jets NH (b) | polar cap EKE 70–85N | AHT direct/implied peak (b) |
+|---|---|---|---|---|---|---|---|
+| 0 control | +0.003 | 0.18 (masked) | frozen | 9.51 | 17.5/35.7/56.7 | 1.42 | 4.09 / 3.93 |
+| 0 fix | −1.14 / −1.08 | 1.35 / 1.34 | −0.18 K per 1,000 d | 9.47 → 9.02 | 17.5/34.3/55.3 | 1.71 | 4.10 / 3.94 |
+| 0 fix+keheat | +0.24 / +0.24 | −0.06 / −0.06 | +0.06 / −0.02 K | 10.01 → 10.84 | 18.9/37.1/58.1 | 1.67 | 4.54 / 3.95 |
+| −8 control | 0.000 | 0.20 (masked) | frozen | 7.59 | none | 0.76 | 0.84 / 0.68 |
+| −8 fix | −1.07 / −0.99 | 1.33 / 1.32 | −0.16 K | 7.91 → 8.15 | none | 0.74 | 0.59 / 0.67 |
+| −8 fix+keheat | +0.31 / +0.34 | −0.08 / −0.08 | +0.09 / +0.07 K | 8.15 → 8.77 | none | 0.75 | 0.66 / 0.67 |
+
+- **Budget:** fix + keheat closes the global energy budget to 0.06–0.08 W/m² (it was 1.33 with the fix alone).
+  - The frozen equilibria were not in balance: column heating is +0.18–0.26 W/m², so the keheat runs warm slowly (storage +0.24–0.34). They will drift until the TOA catches up.
+  - With the fix alone the model loses 1.3 W/m² and cools at the deep levels at ~0.17 K per 1,000 d, with no sign of stopping.
+- **T(p):** after 2,000 d, the global-mean T moves by ≤0.4 K at any level (the largest change is level 20 at −8, −0.44 K). Neither run has re-equilibrated; the deep radiative timescale is ≫ 2,000 d.
+- **KE:** rises 14 % (0) and 16 % (−8) with keheat and is still rising. So the sweep's KE values carry a numerics uncertainty of at least 10–15 %.
+- **Jets:** at 0, the jets move poleward by about one grid row (1.4°). −8 has no jets in any variant.
+- **Polar cap EKE (70–85N, pole rows excluded):** 0: 1.42 → 1.67 (+18 %); −8: unchanged (0.75). The pole-row EKE is noisy (10–38 across runs), consistent with the known pole-row spike.
+- **AHT:** at −8, keheat closes the peak mismatch (direct 0.66 vs implied 0.67; the control was 0.84 vs 0.68).
+  - At 0, direct now exceeds implied by 0.59 PW (15 %; the control was 0.16). "Implied" assumes steady state, and storage is now +0.24 W/m², so part of the gap is the run not being in equilibrium. Recheck once it has equilibrated.
+- **Vortex census:**
+
+| run | cyclones per hemisphere | anticyclones per hemisphere | median radius (km) |
+|---|---|---|---|
+| 0 control | 18.5 | 18.3 | 580 |
+| 0 keheat | 17.1 | 18.1 | 610 / 599 |
+| −8 control | 9.6 | 4.3 | 376 / 350 |
+| −8 keheat | 9.3 | 5.1 | 376 / 343 |
+
+  So the −8 cyclone preference and the size-vs-del_flux trend survive.
+- **Verdict:**
+  - The sweep's qualitative conclusions are large effects against these 10–20 % changes: KE ×6 and AHT 0.8 → 8.4 PW from −8 to +8, the last-jet latitude trend, vortex size growing with del_flux, and the −8 cyclone preference.
+  - Its quantitative numbers (KE, AHT peaks, polar EKE, the drift/τ claims, and the closure) are not reliable. A paper needs the sweep rerun with fix+keheat, long enough to re-equilibrate the deep levels.
+  - ±4 and +8 were not tested. +8 moved its deep T the most under the deadband, so it may shift more.
