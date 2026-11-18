@@ -41,7 +41,7 @@ Scripts: noise_source.py (per-term variance budget in n = 81–85 from a checkpo
 - Its dynamics production rate is about twice that of every other level (3.4 vs 1.7–1.8/day).
 - Level 5 is also inside the sponge (sponge −0.75/day) but has only 0.1–0.4 % in the top band. So the noise is specific to level 0, not to the sponge layer.
 - A run-independent, level-0-only source is what a grid-geometry problem like the 8.4× thick top layer would give. This adds to the existing item-1 evidence (θ-inconsistency, polar top zigzag, Isca-IC collapse).
-- **Proposal:** do item 1 (SB81-consistent top: α₁ = ln 2, log-mean full levels).
+- **Proposal:** do item 1 (SB81-consistent top as in Isca: α₁ = 1, p_full(1) = p_half(2)/e, log-mean full levels; NOT ln 2).
   - Cost: 1–2 days of code and CPU tests, plus a ~2 GPU-h 2k-d branch.
   - Pass if level-0 top-band noise and the polar top-T zigzag go away and the 1-bar metrics are unchanged.
 

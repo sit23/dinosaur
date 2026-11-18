@@ -28,7 +28,7 @@ Likely fix:
 Known (jet_discrepancy.md, theta_consistency.py):
 - The uneven_sigma top layer is 8.4× thicker than the next, and dinosaur's T equation is not θ-consistent there.
 - It causes the Isca-IC start-up collapse at the pole row, and the equilibrium top-level polar zigzag (113/137 K vs Isca 132/126).
-- Isca uses the same levels but the Simmons–Burridge (1981) top (α₁ = ln 2, log-mean full levels).
+- Isca uses the same levels but the Simmons–Burridge (1981) discretisation with log-mean full levels and, at the p = 0 top, α₁ = 1 with p_full(1) = p_half(2)/e (Isca's actual top, checked in press_and_geopot.F90 2026-11-18: α₁ = 1 with p_full(1) = p_half(2)/e, i.e. ln_top_level_factor = −1; NOT ln 2).
 
 Cheap test:
 - theta_consistency.py on a checkpoint, before and after changing the top-level α and full-level definition. Isca's IC must survive 50 d.

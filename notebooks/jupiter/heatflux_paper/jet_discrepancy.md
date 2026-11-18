@@ -269,7 +269,7 @@ for very cold, strongly baroclinic tops. Not resolved.
 ## Top-level polar cold bias: cause (2026-11-12, CPU only)
 
 - **Time-mean budget, equilibrium drag everywhere + sponge** (`toplevel_budget.py`, days 9,510–10,000, 50 snapshots): at the top three levels, at every latitude, all terms are ≈ 0 to within 0.02 K/day. That covers adiabatic κTω/p, vertical advection, horizontal advection, radiation and convection, and σ̇ ~ 10⁻⁸. The sponge has stopped the flow there and radiation is negligible at these optical depths. Nothing actively *drives* the polar top level to 113 K: it is essentially unforced and stays near its history (the IC's top-level global mean is 113 K).
-- **Simmons & Burridge top level:** dinosaur does not use SB81 half-level α (ln 2 at the top). It uses Durran §8.6.5, eq. 8.124, on arithmetic-mean σ centres, with α_j = ½·ln(σc_{j+1}/σc_j) and ω/p[0] = v·∇ln p_s − α₀G₀. This is non-singular and internally consistent (hydrostatic and ω/p use the same α). It differs from Isca's SB81 discretisation, but with ω ≈ 0 in the time mean it cannot produce the equilibrium bias.
+- **Simmons & Burridge top level:** dinosaur does not use SB81 half-level α (Isca's top: α₁ = 1, p_full(1) = p_half(2)/e; corrected 2026-11-18, not ln 2). It uses Durran §8.6.5, eq. 8.124, on arithmetic-mean σ centres, with α_j = ½·ln(σc_{j+1}/σc_j) and ω/p[0] = v·∇ln p_s − α₀G₀. This is non-singular and internally consistent (hydrostatic and ω/p use the same α). It differs from Isca's SB81 discretisation, but with ω ≈ 0 in the time mean it cannot produce the equilibrium bias.
 - **Vertical heat diffusion is what sets Isca's smooth top.** Top-three-level T (0° / 60° / 85°) in the earlier 1,000-d branches:
 
   | case | 0° | 60° | 85° |
@@ -303,7 +303,7 @@ Caveats:
 
 Possible tests, none run (code changes, Stephen's call):
 (a) the same IC on a grid without the thick top layer, e.g. a uniform-in-log-σ top or an extra level splitting the top layer;
-(b) an energy/θ-consistent top-level treatment, SB81-style α₁ = ln 2 with log-mean full levels, in dinosaur's sigma core.
+(b) an energy/θ-consistent top-level treatment, SB81-style top as in Isca (α₁ = 1, p_full(1) = p_half(2)/e; corrected 2026-11-18, not ln 2) with log-mean full levels, in dinosaur's sigma core.
 
 ## Vertical-diffusion test in the drag-everywhere state: FAILED (2026-11-12)
 
