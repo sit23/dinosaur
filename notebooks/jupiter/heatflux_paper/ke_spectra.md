@@ -61,3 +61,17 @@ Filter sensitivity at 0 (edgetest runs, 300 d):
   - At T85 the polar scales below ~2,500 km fall in the resolution/filter cut-off (steep −4 to −6).
   - Siegelman's k⁻⁴ᐟ³ range (100–1,600 km) is unresolved. Only their k⁻³ range (> 1,600 km) is comparable. The model's −2 there is consistent with a steeper true slope, given the estimator bias.
 - Implication for the paper: polar cyclones and Juno-like polar turbulence need much more polar energy input (moist convection, which isn't in this dry model, per Siegelman) and resolution. Worth stating as a model limitation, or as a reason for a convective-forcing experiment.
+
+## Juno comparison (worker-jpoles ran polar_spectra.py 'obs' on the Juno grids, 2026-11-18)
+- Juno spectra are in ~/project_specific_codes/dowling_ingersoll_poles/.claude/worktrees/jpoles-analysis/data/derived/polar_spectra/.
+- **juno_n0103_siegelmangrid:** Siegelman's own 30-km grid, largest NaN-free box 4,230 × 1,290 km. Valid below ~650 km. Slope over 300–1,600 km is −0.98, consistent with the published k⁻⁴ᐟ³ given the estimator calibration.
+- **jpoles regrids n0103 and n0204** (45-km Gaussian smoothing; boxes 4,920 × 4,080 and 2,280 × 3,900 km): steeper below ~300 km because of the smoothing.
+- **Amplitude gap:** after detrending, Juno box KE is 20–90 m²/s² against 0.2–1.3 in the model. At 1,000–2,000 km, E(k) differs by ~2 orders of magnitude (fig. c). This is now measured with the same estimator. Box sizes and latitude coverage still differ.
+- **The k⁻³ range above 1,600 km is NOT constrained by these files.** Siegelman's >7,000 × 20,000 km gap-filled arrays aren't in the supplement.
+- **Polar fluxes are not usable for model or Juno:**
+  - The non-periodic boxes leave a boundary residual Σ T that is comparable to or larger than max|Π| (model 1e-8–2.5e-7 vs ≤7e-8; Siegelman-grid box −6e-3 vs 6e-3).
+  - jpoles' larger regrid boxes close better (Σ T 4e-5, 6e-7) and give mostly upscale Π ~1e-5–1e-4 W/kg at 500–3,000 km.
+
+**fig_ke_spectra.png** (make_fig_ke_spectra.py):
+- (a) Global eddy KE spectrum and (b) KE spectral flux vs wavelength 2πa/n at 0.74 bar, for del_flux 0/+4/+8 (fix+keheat, days 1,010–1,950). Marked: Young & Read 2017's jet scale (n = 25 on Jupiter), n⁻⁵ᐟ³ slope and ~1e-5 W/kg flux magnitude. Grey band: the filter-affected n ≥ 64.
+- (c) North-polar KE spectrum at ~1 bar from the shared Siegelman-style estimator (detrend, Butterworth 250 km, no window), model vs Juno JIRAM (PJ4) winds. Dashed lines: Siegelman et al. 2022 slopes (arbitrary offset) and their 1,600 km break. Grey band: unresolved at T85. Model box 14,000 km square, Juno boxes 1,300–4,900 km, each trimmed to below half its shorter side.
