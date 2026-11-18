@@ -8,11 +8,16 @@ from scipy import ndimage
 run = sys.argv[1]; N = int(sys.argv[2]) if len(sys.argv) > 2 else 40
 fs = sorted(glob.glob(f'{run}/*_chunk_*.nc'))[-N:]
 a = 25559e3
+import os; NMAX = int(os.environ.get('CENSUS_NMAX', 0))  # optional: census on zeta truncated to n <= NMAX
+if NMAX:
+  import dinosaur; G = dinosaur.spherical_harmonic.Grid.construct(max_wavenumber=85, gaussian_nodes=64)
 recs = []; polerow = []
 for f in fs:
   ds = xr.open_dataset(f); sig = ds.level.values; k = int(np.argmin(abs(sig * 3 - 1.0)))
   z = ds.vorticity.isel(level=k, time=-1).transpose('lat', 'lon').values.astype(float)
   lat = ds.lat.values; lon = ds.lon.values
+  if NMAX:  # spectral low-pass (total wavenumber <= NMAX) to test sensitivity to near-grid-scale noise
+    zm = np.asarray(G.to_modal(z.T)); zm = zm * (G.modal_axes[1][None, :] <= NMAX); z = np.asarray(G.to_nodal(zm)).T
   zp = z - z.mean(1, keepdims=True)
   band = (abs(lat) >= 50) & (abs(lat) <= 87.5)
   thr = 2 * zp[band].std()
