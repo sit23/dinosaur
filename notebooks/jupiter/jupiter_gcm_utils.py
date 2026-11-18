@@ -553,6 +553,9 @@ def ke_conserving_vor_div_step_filter(
     vor_tau: float,
     vor_order: int,
     cp: float,
+    edge_n0: int | None = None,
+    edge_tau: float | None = None,
+    edge_order: int = 2,
 ):
   """Per-field diffusion of divergence and vorticity that returns the kinetic
   energy it removes as heat, locally (per grid point and level).
@@ -564,7 +567,20 @@ def ke_conserving_vor_div_step_filter(
   mass-consistent because surface pressure is not filtered here. Run the
   temperature filter BEFORE this one, so the returned heat is not itself
   smoothed by it. All quantities are nondimensional (cp = R / kappa).
+
+  Optional edge cutoff (edge_n0, edge_tau): vorticity and divergence are also
+  multiplied by exp(-dt/edge_tau * ((n - edge_n0)/(n_max - edge_n0))**edge_order)
+  for total wavenumber n > edge_n0 (n_max = last retained n), and 1 below. It
+  targets the parity-locked truncation-edge mode (heatflux_paper/
+  noise_minus8.md) without touching n <= edge_n0. Its KE loss is returned as
+  heat too.
   """
+  edge = None
+  if edge_n0 is not None:
+    _, n_tot = grid.modal_axes
+    n_max = grid.total_wavenumbers - 2  # last retained n (the top row is padding)
+    x = np.clip((n_tot - edge_n0) / (n_max - edge_n0), 0, None)
+    edge = jnp.asarray(np.exp(-dt / edge_tau * x**edge_order))
   div_filter = per_field_horizontal_diffusion_step_filter(
       grid, dt, tau=div_tau, order=div_order, field_name='divergence')
   vor_filter = per_field_horizontal_diffusion_step_filter(
@@ -578,6 +594,10 @@ def ke_conserving_vor_div_step_filter(
   def filter_fn(u, u_next):
     ke_before = ke(u_next)
     filtered = vor_filter(u, div_filter(u, u_next))
+    if edge is not None:
+      filtered = dataclasses.replace(
+          filtered, vorticity=filtered.vorticity * edge,
+          divergence=filtered.divergence * edge)
     heat = grid.to_modal((ke_before - ke(filtered)) / cp)
     return dataclasses.replace(
         filtered, temperature_variation=filtered.temperature_variation + heat)
@@ -700,6 +720,9 @@ def run_integration_chunked(
     resume: bool = True,
     extra_filters: list | None = None,
     t00_offset: bool = False,
+    edge_n0: int | None = None,
+    edge_tau: 'units.Quantity | None' = None,
+    edge_order: int = 2,
 ):
   """Runs a long integration in checkpointed chunks.
 
@@ -912,6 +935,8 @@ def run_integration_chunked(
           ke_conserving_vor_div_step_filter(
               coords.horizontal, dt, div_tau_nondim, div_order,
               vor_tau_nondim, vor_order, cp=physics_specs.R / physics_specs.kappa,
+              edge_n0=edge_n0, edge_order=edge_order,
+              edge_tau=None if edge_n0 is None else physics_specs.nondimensionalize(edge_tau),
           ),
       ]
     else:

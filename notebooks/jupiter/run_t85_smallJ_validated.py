@@ -57,6 +57,8 @@ ap.add_argument('--trunc', type=int, choices=[42, 85, 170], default=85)
 ap.add_argument('--t00_offset', action='store_true', help='store T l=0 relative to its start value (fixes the float32 deadband)')
 ap.add_argument('--vor_tau_h', type=float, default=None, help='vorticity filter e-folding time (h) at the truncation; default 12 h (per-field filters only)')
 ap.add_argument('--vor_order', type=int, default=None, help='vorticity filter order (2 = del^4 default, 4 = del^8)')
+ap.add_argument('--edge_n0', type=int, default=None, help='keheat only: extra cutoff damping of vor/div for n > edge_n0 (KE returned as heat)')
+ap.add_argument('--edge_tau_h', type=float, default=1.0, help='e-folding time (h) of the edge cutoff at the last retained n')
 ap.add_argument('--keheat', action='store_true', help='per-field filter that returns the vor/div-filter KE loss as local heat')
 ap.add_argument('--isca_filter', action='store_true', help="Isca's exponential_cutoff damping (cutoff 60/85, order 4, 7200 s) instead of the per-field filter")
 ap.add_argument('--ref_t', choices=['iso288', 'icgm'], default='iso288', help='semi-implicit reference temperature: isothermal 288 K (jgu default, all runs so far) or the global-mean T(p) of the Isca IC')
@@ -179,7 +181,8 @@ def main():
       total_time=total * units.day, resume=True,
       **(dict(filter_type='exponential', filter_tau=physics_specs.nondimensionalize(7200 * units.s),
               filter_order=2, filter_cutoff=60 / 85) if A.isca_filter else dict(filter_type='per_field_diffusion_keheat' if A.keheat else 'per_field_diffusion',
-                   **({'vor_tau': A.vor_tau_h * units.hour} if A.vor_tau_h else {}), **({'vor_order': A.vor_order} if A.vor_order else {}))),
+                   **({'vor_tau': A.vor_tau_h * units.hour} if A.vor_tau_h else {}), **({'vor_order': A.vor_order} if A.vor_order else {}),
+                   **({'edge_n0': A.edge_n0, 'edge_tau': A.edge_tau_h * units.hour} if A.edge_n0 else {}))),
       extra_filters=extra, t00_offset=A.t00_offset)
 
 
