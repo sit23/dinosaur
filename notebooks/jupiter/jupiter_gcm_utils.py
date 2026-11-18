@@ -87,6 +87,29 @@ def initial_state(
   return state, ref_temps, orography
 
 
+def sb81_full_sigma(boundaries) -> np.ndarray:
+  """Isca/Simmons-Burridge full levels as sigma, for half levels `boundaries` (top 0):
+  ln p_full = (p+ ln p+ - p- ln p-) / (p+ - p-) - 1, and p_full(1) = p_half(2) / e at a p = 0 top
+  (press_and_geopot.F90, ln_top_level_factor = -1). Independent of surface pressure for sigma levels."""
+  b = np.asarray(boundaries, dtype=np.float64)
+  out = np.empty(len(b) - 1)
+  out[0] = b[1] / np.e
+  pm, pp = b[1:-1], b[2:]
+  out[1:] = np.exp((pp * np.log(pp) - pm * np.log(pm)) / (pp - pm) - 1.0)
+  return out
+
+
+@dataclasses.dataclass(frozen=True)
+class SB81SigmaCoordinates(dinosaur.sigma_coordinates.SigmaCoordinates):
+  """Sigma levels whose `centers` are the Simmons-Burridge (Isca) full levels instead of the
+  arithmetic midpoints. Used for the physics and output when the dycore is the hybrid (SB81) core
+  with a = 0, so radiation/convection/drag/sponge see the same full-level pressures as Isca."""
+
+  @property
+  def centers(self) -> np.ndarray:
+    return sb81_full_sigma(self.boundaries)
+
+
 def trajectory_to_xarray(
     coords: 'dinosaur.coordinate_systems.CoordinateSystem',
     physics_specs: 'dinosaur.units.SimUnitsProtocol',

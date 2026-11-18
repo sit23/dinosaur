@@ -1,4 +1,20 @@
 # (C) item 1: SB81 top via upstream's hybrid core (branch greyrad-sb81, LOCAL ONLY, 2026-11-18)
+## Summary for Stephen
+1. **What breaks with sigma:** dinosaur's sigma core (Durran-style vertical scheme on arithmetic-mean σ centres) is not θ-consistent on our thick top layer (8.4× the next).
+   - From Isca's IC, the polar top collapses: level 0 goes to −589 K and the run is NaN by day 3.75, with dynamics + sponge only.
+   - In equilibrium the same cause gives a level-0/1 zigzag (113/137 K vs Isca 132/126).
+2. **What SB81 fixes:** upstream dinosaur's Simmons–Burridge hybrid core, run with a = 0 (pure σ), has exactly Isca's top: α₁ = 1, p_full(1) = p_half(2)/e (not ln 2).
+   - From the same IC it is smooth, with no zigzag; the polar top warms 104 → 141 K towards Isca's 126–132 K.
+3. **What the upstream move entails:**
+   - We'd need upstream/main (2026-11-02): semi-Lagrangian advection, reorganised notebooks, many hybrid fixes, and a netCDF attribute fix on our side.
+   - Our sigma equations are unchanged (CPU tendencies bit-identical).
+   - GPU float32 matmuls use a different but equally accurate algorithm, so runs are no longer bit-reproducible against existing ones.
+4. **Cost:**
+   - Physics on SB81 full levels, wiring and regression: ~1 d + ~1 GPU-h. Being prepared on the local branch greyrad-sb81.
+   - Isca revalidation from scratch: ~27k d at T85, ~12 GPU-h.
+   - The merge into jupiter-gpu is yours.
+5. **Consequence:** the full-level pressures change at every level, so the validated baseline changes. That's consistent with D17 (reruns from scratch).
+
 ## Isca's actual top (press_and_geopot.F90)
 - α₁ = 1 with p_full(1) = p_half(2)/e (ln_top_level_factor = −1), not SB81's ln 2.
 - T vertical advection: second_centered (default; the drag_full run doesn't override it).
@@ -37,3 +53,23 @@ Polar (|lat| > 85) top T (K), min–max:
 2. run_t85 `--core hybrid` wiring, keheat/t00_offset check, regression tests: ~0.5 d plus ~1 GPU-h.
 3. Revalidation against Isca from scratch (D17): ~27,000 d at T85, ~12 GPU-h.
 - The merge also brings the new upstream (semi-Lagrangian, notebooks reorganised). Stephen merges into jupiter-gpu.
+
+## Ready-to-adopt wiring (2026-11-18, greyrad-sb81, local)
+- `run_t85_smallJ_validated.py --core hybrid`:
+  - The dycore becomes PrimitiveEquationsHybrid (a = 0, reference_surface_pressure = 3 bar).
+  - The coordinates become `jgu.SB81SigmaCoordinates`, whose `centers` = Isca's SB81 full levels (`jgu.sb81_full_sigma`). They match Isca's pfull from the IC file to 1e-14; the old arithmetic centres were off by up to 36 % at the top.
+  - Convection (p_full) and the drag σ-ramp now see SB81 full levels. Radiation and vdiff use interfaces only, so they're unchanged.
+  - The sponge uses the SB81 full levels in hybrid mode and keeps the legacy log-mean levels in sigma mode.
+  - Run names get `_sb81`. `--core sigma` (the default) leaves the validated setup untouched.
+- **GPU regression (20 d each):**
+  - Hybrid + keheat + t00_offset from the Isca IC: stable, no NaN. Polar top T 113 → 141 → 128–146 K.
+    - The interior spins up strongly (zonal-mean u up to 80 m/s, local 300 m/s at ~0.37 bar by day 17) from the zonal-mean-T IC at rest. That's a start-up transient, not at the top.
+    - The validated runs start from the global-mean IC (--ic gm).
+  - Hybrid restart from the sigma −8 fix+keheat checkpoint: works and stays stable.
+    - KE is 10.7 vs 8.6 (sigma) after 20 d, mostly at levels 1–2 (zonal-mean 12–13 m/s), as the top adjusts. Polar top 123 vs 107 K, moving towards Isca's 126–132 K.
+    - Deep T is unchanged (234.7 K).
+  - Cost: hybrid 110 s per 20 d vs sigma 108 s. Same speed.
+- **Reproducibility caveat:**
+  - The merged upstream code is run-to-run NON-deterministic on the A40: two identical sigma runs differ by ~2e-4 in ζ after 20 d. Production before the merge was bit-reproducible.
+  - XLA_FLAGS=--xla_gpu_deterministic_ops=true does not compile with upstream's BF16_X6 dot algorithm (no GEMM config). Not pursued; flag for Stephen.
+- **Not done:** the Isca revalidation from scratch (~27k d at T85, ~12 GPU-h), awaiting Stephen's decision.

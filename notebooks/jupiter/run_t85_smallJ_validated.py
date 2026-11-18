@@ -59,6 +59,7 @@ ap.add_argument('--vor_tau_h', type=float, default=None, help='vorticity filter 
 ap.add_argument('--vor_order', type=int, default=None, help='vorticity filter order (2 = del^4 default, 4 = del^8)')
 ap.add_argument('--edge_n0', type=int, default=None, help='keheat only: extra cutoff damping of vor/div for n > edge_n0 (KE returned as heat)')
 ap.add_argument('--edge_tau_h', type=float, default=1.0, help='e-folding time (h) of the edge cutoff at the last retained n')
+ap.add_argument('--core', choices=['sigma', 'hybrid'], default='sigma', help='hybrid: upstream Simmons-Burridge core with a = 0 (Isca-like top, alpha_1 = 1); physics on SB81 full levels')
 ap.add_argument('--keheat', action='store_true', help='per-field filter that returns the vor/div-filter KE loss as local heat')
 ap.add_argument('--isca_filter', action='store_true', help="Isca's exponential_cutoff damping (cutoff 60/85, order 4, 7200 s) instead of the per-field filter")
 ap.add_argument('--ref_t', choices=['iso288', 'icgm'], default='iso288', help='semi-implicit reference temperature: isothermal 288 K (jgu default, all runs so far) or the global-mean T(p) of the Isca IC')
@@ -79,7 +80,7 @@ REDUCED_OMEGA = 1.0124e-4 / units.s
 REDUCED_GRAVITY = 7.77 * units.m / units.s**2
 REDUCED_SCALE = dinosaur.scales.Scale(REDUCED_RADIUS, 1 / (2 * REDUCED_OMEGA), 1 * units.kilogram, 1 * units.degK)
 
-BASE = f'smallJ_t85_validated{("_vdiff" + ("" if A.vdiff_mode == "both" else "_" + A.vdiff_mode)) if A.vdiff else ""}{"_refIC" if A.ref_t == "icgm" else ""}{"" if A.trunc == 85 else f"_T{A.trunc}"}{"_iscafilt" if A.isca_filter else ""}{"_keheat" if A.keheat else ""}{"_t00off" if A.t00_offset else ""}{"_nosponge" if A.no_sponge else ""}{"_gmIC" if A.ic == "gm" else ""}_del_flux_{A.del_flux:g}{A.tag}'
+BASE = f'smallJ_t85_validated{("_vdiff" + ("" if A.vdiff_mode == "both" else "_" + A.vdiff_mode)) if A.vdiff else ""}{"_refIC" if A.ref_t == "icgm" else ""}{"" if A.trunc == 85 else f"_T{A.trunc}"}{"_iscafilt" if A.isca_filter else ""}{"_keheat" if A.keheat else ""}{"_t00off" if A.t00_offset else ""}{"_sb81" if A.core == "hybrid" else ""}{"_nosponge" if A.no_sponge else ""}{"_gmIC" if A.ic == "gm" else ""}_del_flux_{A.del_flux:g}{A.tag}'
 RUNS = os.environ.get('DINO_RUNS_DIR', os.path.join(HERE, 'runs'))  # e.g. /disca/share/sit204/dinosaur_runs for big sweeps
 NAME = BASE + ('_spinup' if A.phase == 'spinup' else '')
 OUT = os.path.join(RUNS, NAME)
@@ -93,10 +94,13 @@ class IscaRayleighSponge(dinosaur.rayleigh_bottom_drag.RayleighBottomDrag):
     super().__init__(coords, physics_specs, kf=1 / SPONGE_TIMESCALE,
                      zero_eq_drag=False, do_energy_conserv_ray=True)
     b = np.asarray(coords.vertical.boundaries)
-    p = np.empty(len(b) - 1)
-    p[0] = b[1] / np.e
-    p[1:] = (b[2:] - b[1:-1]) / np.log(b[2:] / b[1:-1])
-    p = p * p_surface_pa
+    if isinstance(coords.vertical, jgu.SB81SigmaCoordinates):
+      p = np.asarray(coords.vertical.centers) * p_surface_pa   # Isca's own (SB81) full levels
+    else:  # legacy (validated) log-mean full levels, unchanged for sigma-core runs
+      p = np.empty(len(b) - 1)
+      p[0] = b[1] / np.e
+      p[1:] = (b[2:] - b[1:-1]) / np.log(b[2:] / b[1:-1])
+      p = p * p_surface_pa
     profile = np.where(p < SPONGE_PBOTTOM_PA, ((SPONGE_PBOTTOM_PA - p) / SPONGE_PBOTTOM_PA) ** 2, 0.0)
     self.profile = profile[:, np.newaxis, np.newaxis]
 
@@ -135,7 +139,7 @@ def isca_ic(state, coords, physics_specs, ref_temps):
 def main():
   coords = dinosaur.coordinate_systems.CoordinateSystem(
       horizontal=dinosaur.spherical_harmonic.Grid.construct(max_wavenumber=A.trunc, gaussian_nodes={42: 32, 85: 64, 170: 128}[A.trunc]),
-      vertical=dinosaur.sigma_coordinates.SigmaCoordinates(isca_matched_boundaries(40, 4.5)))
+      vertical=(jgu.SB81SigmaCoordinates if A.core == 'hybrid' else dinosaur.sigma_coordinates.SigmaCoordinates)(isca_matched_boundaries(40, 4.5)))
   physics_specs = dinosaur.primitive_equations.PrimitiveEquationsSpecs.from_si(
       radius_si=REDUCED_RADIUS, angular_velocity_si=REDUCED_OMEGA,
       gravity_acceleration_si=REDUCED_GRAVITY, scale=REDUCED_SCALE,
@@ -165,6 +169,12 @@ def main():
       drag_kwargs=DRAG_KWARGS, forcing_kwargs={'flux_heat_gp': flux}))
   if not A.no_sponge:
     equations.append(IscaRayleighSponge(coords, physics_specs, P0.to(units.pascal).magnitude))
+  if A.core == 'hybrid':
+    hybrid_coords = dinosaur.coordinate_systems.CoordinateSystem(
+        horizontal=coords.horizontal,
+        vertical=dinosaur.hybrid_coordinates.HybridCoordinates.from_sigma_levels(coords.vertical))
+    equations[0] = dinosaur.primitive_equations.PrimitiveEquationsHybrid(
+        ref_temps, orography, hybrid_coords, physics_specs, reference_surface_pressure=P0.to(units.pascal))
   extra = None
   if A.vdiff:
     extra = [dinosaur.vertical_diffusion.make_step_filter(
