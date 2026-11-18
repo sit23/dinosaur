@@ -118,6 +118,9 @@ def trajectory_to_xarray(
   ds = dinosaur.xarray_utils.data_to_xarray(
       nodal_fields, coords=coords, times=times
   )
+  # Newer upstream grids carry None-valued attrs (e.g. basis_as_jax_arrays),
+  # which netCDF cannot store; drop them.
+  ds.attrs = {k: v for k, v in ds.attrs.items() if v is not None}
 
   ds['surface_pressure'] = dimensionalize_(
       np.exp(ds.log_surface_pressure[:, 0, :, :]), units.pascal
