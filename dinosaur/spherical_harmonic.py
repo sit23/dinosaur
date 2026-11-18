@@ -19,7 +19,7 @@ from __future__ import annotations
 import dataclasses
 import functools
 import math
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from dinosaur import associated_legendre
 from dinosaur import fourier
@@ -36,8 +36,14 @@ Array = typing.Array
 ArrayOrArrayTuple = typing.ArrayOrArrayTuple
 
 
-# All `einsum`s should be done at highest available precision.
-einsum = functools.partial(jnp.einsum, precision=jax.lax.Precision.HIGHEST)
+einsum = jax_numpy_utils.precise_einsum
+
+# The default algorithm for spherical harmonic transform matmuls.
+# Setting to None allows `resolve_dot_precision` to use platform-optimal
+# Precision.HIGHEST on TPU (with native multi-pass),
+# BF16_BF16_F32_X6 on GPU which is far more accurate than the historical
+# single-pass tensorfloat32.
+FAST_TRANSFORM_DOT_ALGORITHM = None
 
 
 LATITUDE_SPACINGS = dict(
@@ -68,9 +74,46 @@ class _SphericalHarmonicBasis:
     w: nodal quadrature weights.
   """
 
-  f: np.ndarray
-  p: np.ndarray
+  # The large Fourier and Legendre matrices can be stored either as jax (device)
+  # arrays or as numpy arrays. jax.Array operands are de-duplicated by identity
+  # in jnp.einsum (important for FastSphericalHarmonics). numpy arrays allow XLA
+  # constant-folding but may be duplicated at each call site during lowering
+  # (acceptable for RealSphericalHarmonics where total size is smaller).
+  # `f` is None for implementations that do not use an explicit Fourier matrix.
+  f: np.ndarray | jax.Array | None
+  p: np.ndarray | jax.Array
   w: np.ndarray
+
+
+def _make_basis(
+    f: np.ndarray | None,
+    p: np.ndarray,
+    w: np.ndarray,
+    *,
+    as_jax_arrays: bool = True,
+) -> _SphericalHarmonicBasis:
+  """Builds a _SphericalHarmonicBasis from numpy arrays.
+
+  Args:
+    f: Fourier matrix, or None for FFT-based implementations.
+    p: Legendre transform coefficients.
+    w: Nodal quadrature weights (always kept as numpy).
+    as_jax_arrays: if True (default), ``f`` and ``p`` are converted to
+      ``jax.Array`` so that ``jnp.einsum`` can de-duplicate them by identity.
+      If False they are kept as numpy arrays, which allows XLA constant folding
+      but may be duplicated at each einsum call site during lowering.
+
+  Returns:
+    A _SphericalHarmonicBasis instance.
+  """
+  if as_jax_arrays:
+    # ensure_compile_time_eval yields concrete arrays even if the basis is
+    # first evaluated inside a traced function (caching a tracer would leak)
+    with jax.ensure_compile_time_eval():
+      return _SphericalHarmonicBasis(
+          f=None if f is None else jnp.asarray(f), p=jnp.asarray(p), w=w
+      )
+  return _SphericalHarmonicBasis(f=f, p=p, w=w)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -92,6 +135,11 @@ class SphericalHarmonics:
       'gauss' is passed, then Gauss-Legendre nodes are used. If 'equiangular' or
       'equiangular_with_poles' is passed, then the nodes are equally spaced in
       latitude (without or with points at the poles, respectively).
+    basis_as_jax_arrays: controls whether the Fourier / Legendre basis matrices
+      are stored as ``jax.Array`` (de-duplicated by identity in ``jnp.einsum``)
+      or as numpy arrays (eligible for XLA constant-folding, but may be
+      duplicated at each call site during lowering). ``None`` (default) lets
+      each subclass choose its own preferred default.
   """
 
   longitude_wavenumbers: int = 0
@@ -99,6 +147,7 @@ class SphericalHarmonics:
   longitude_nodes: int = 0
   latitude_nodes: int = 0
   latitude_spacing: str = 'gauss'
+  basis_as_jax_arrays: bool | None = None
 
   @property
   def nodal_axes(self) -> tuple[np.ndarray, np.ndarray]:
@@ -257,7 +306,12 @@ class RealSphericalHarmonics(SphericalHarmonics):
     # When m = 0, the associated Legendre polynomial is paired only with the
     # constant component of the Fourier matrix, so we only need one copy.
     p = p[1:]
-    return _SphericalHarmonicBasis(f=f, p=p, w=w)
+    as_jax_arrays = (
+        self.basis_as_jax_arrays
+        if self.basis_as_jax_arrays is not None
+        else False  # default to numpy arrays.
+    )
+    return _make_basis(f, p, w, as_jax_arrays=as_jax_arrays)
 
   def inverse_transform(self, x):
     p = self.basis.p
@@ -367,9 +421,12 @@ def _transform_einsum(
     rhs: jax.Array,
     mesh: jax.sharding.Mesh | None,
     reverse_einsum_arg_order: bool | None,
-    precision: str,
+    precision: jax.lax.PrecisionLike,
 ) -> jax.Array:
   """einsum for calculating Fourier and Legendre transforms."""
+  precision = jax_numpy_utils.resolve_dot_precision(
+      precision, lhs, rhs, float32_algorithm=FAST_TRANSFORM_DOT_ALGORITHM
+  )
   if mesh is None:
     return jnp.einsum(subscripts, lhs, rhs, precision=precision)
 
@@ -429,7 +486,8 @@ class FastSphericalHarmonics(SphericalHarmonics):
   base_shape_multiple: int | None = None
   reverse_einsum_arg_order: bool | None = None
   stacked_fourier_transforms: bool | None = None
-  transform_precision: str = 'tensorfloat32'
+  transform_precision: jax.lax.PrecisionLike = None
+  fourier_method: Literal['matmul', 'fft'] | None = None
 
   def __post_init__(self):
     model_parallelism = self.spmd_mesh is not None and any(
@@ -443,7 +501,12 @@ class FastSphericalHarmonics(SphericalHarmonics):
     if self.reverse_einsum_arg_order is None:
       object.__setattr__(self, 'reverse_einsum_arg_order', model_parallelism)
 
-    if self.stacked_fourier_transforms is None:
+    if self.fourier_method is not None and self.fourier_method not in (
+        'matmul', 'fft'):
+      raise ValueError(f'unknown {self.fourier_method=}')
+
+    if self.stacked_fourier_transforms is None and (
+        self.fourier_method is None or self.fourier_method == 'matmul'):
       # it's faster to avoid explicitly stacking outputs from Fourier
       # transforms, but only if we don't have to do additional multiplications
       # on the MXU.
@@ -451,6 +514,50 @@ class FastSphericalHarmonics(SphericalHarmonics):
       stacked_matmuls = 2 * math.ceil(self.longitude_wavenumbers / 256)
       stack = stacked_matmuls <= unstacked_matmuls
       object.__setattr__(self, 'stacked_fourier_transforms', stack)
+
+  @functools.cached_property
+  def resolved_fourier_method(self) -> str:
+    """Lazily resolves the fourier_method to a concrete value.
+
+    This avoids calling jax.default_backend() at class instantiation time,
+    which is important when instances are created at module scope (e.g.
+    jax.default_backend() cannot be called before the full environment is
+    initialized in google3).
+    """
+    if self.fourier_method is not None:
+      method = self.fourier_method
+    else:
+      # cuFFT wins over the explicit DFT matmul on GPU; on TPU the matmul is
+      # ~3x faster (measured at T170 on A100/H100 vs TPU v5e).
+      method = (
+          'fft'
+          if (self.spmd_mesh is None
+              and jax.default_backend() == 'gpu'
+              and self.nodal_padding[0] == 0)
+          else 'matmul'
+      )
+
+    model_parallelism = self.spmd_mesh is not None and any(
+        self.spmd_mesh.shape[dim] > 1 for dim in 'zxy'
+    )
+    if method == 'fft' and model_parallelism:
+      raise NotImplementedError(
+          'fourier_method="fft" does not support model parallelism'
+      )
+    if method == 'fft':
+      if self.stacked_fourier_transforms:
+        raise ValueError(
+            'stacked_fourier_transforms=True is incompatible with '
+            'fourier_method="fft". If you want to use FFT-based Fourier '
+            'transforms, set fourier_method="fft" explicitly instead of '
+            'relying on default backend detection.'
+        )
+    if method == 'fft' and self.nodal_padding[0]:
+      raise ValueError(
+          'fourier_method="fft" does not support nodal padding in longitude; '
+          f'got {self.nodal_padding[0]=} from {self.base_shape_multiple=}'
+      )
+    return method
 
   @functools.cached_property
   def nodal_limits(self) -> tuple[int, int]:
@@ -548,13 +655,16 @@ class FastSphericalHarmonics(SphericalHarmonics):
     nodal_pad_x, nodal_pad_y = self.nodal_padding
     modal_pad_x, modal_pad_y = self.modal_padding
 
-    f = fourier.real_basis_with_zero_imag(
-        wavenumbers=self.longitude_wavenumbers,
-        nodes=self.longitude_nodes,
-    )
-    f = np.pad(f, [(0, nodal_pad_x), (0, modal_pad_x)])
-    if self.stacked_fourier_transforms:
-      f = np.reshape(f, (-1, 2, f.shape[-1] // 2), order='F')
+    if self.resolved_fourier_method == 'fft':
+      f = None  # the FFT path never uses the explicit Fourier matrix
+    else:
+      f = fourier.real_basis_with_zero_imag(
+          wavenumbers=self.longitude_wavenumbers,
+          nodes=self.longitude_nodes,
+      )
+      f = np.pad(f, [(0, nodal_pad_x), (0, modal_pad_x)])
+      if self.stacked_fourier_transforms:
+        f = np.reshape(f, (-1, 2, f.shape[-1] // 2), order='F')
 
     _, wf = fourier.quadrature_nodes(self.longitude_nodes)
     x, wp = get_latitude_nodes(self.latitude_nodes, self.latitude_spacing)
@@ -566,11 +676,68 @@ class FastSphericalHarmonics(SphericalHarmonics):
     )
     p = np.pad(p, [(0, modal_pad_x // 2), (0, nodal_pad_y), (0, modal_pad_y)])
 
-    return _SphericalHarmonicBasis(f=f, p=p, w=w)
+    as_jax_arrays = (
+        self.basis_as_jax_arrays
+        if self.basis_as_jax_arrays is not None
+        else False
+    )
+    return _make_basis(f, p, w, as_jax_arrays=as_jax_arrays)
+
+  @functools.cached_property
+  def _fft_forward_scale(self) -> jax.Array:
+    """Per-(wavenumber, latitude) scale mapping rfft output to the real basis.
+
+    In the "unstacked" modal representation, the cos/sin coefficient pair for
+    wavenumber m equals (Re, -Im) of the complex rfft coefficient, up to the
+    normalization of the real basis functions (unit L² norm on [0, 2π],
+    matching `fourier.real_basis_with_zero_imag`). The per-latitude
+    quadrature weights commute with the Fourier transform over longitude, so
+    they are folded in here — a (num_m, latitudes) constant — rather than
+    spent on a separate elementwise pass over nodal data.
+    """
+    num_m = self.modal_shape[0] // 2
+    m = np.arange(num_m)[:, np.newaxis]
+    scale = np.where(m == 0, 1 / np.sqrt(2 * np.pi), 1 / np.sqrt(np.pi))
+    # structural zeros for padded wavenumber columns
+    scale = np.where(m < self.longitude_wavenumbers, scale, 0.0)
+    with jax.ensure_compile_time_eval():
+      return jnp.asarray((scale * self.basis.w).astype(np.float32))
+
+  @functools.cached_property
+  def _fft_inverse_scale(self) -> jax.Array:
+    """Per-wavenumber scale mapping the real basis to irfft input."""
+    num_m = self.modal_shape[0] // 2
+    m = np.arange(num_m)[:, np.newaxis]
+    nodes = self.longitude_nodes
+    scale = np.where(
+        m == 0, nodes / np.sqrt(2 * np.pi), nodes / (2 * np.sqrt(np.pi))
+    )
+    with jax.ensure_compile_time_eval():
+      return jnp.asarray(scale.astype(np.float32))
+
+  def _fourier_fft(self, x: jax.Array) -> jax.Array:
+    """Forward Fourier transform via FFT, to the unstacked representation."""
+    num_m = self.modal_shape[0] // 2
+    scale = self._fft_forward_scale
+    with jax.named_scope('fwd_fourier_fft'):
+      freqs = jnp.fft.rfft(x, axis=-2)[..., :num_m, :]
+      return jnp.stack(
+          [scale * freqs.real, -scale * freqs.imag], axis=-3
+      ).astype(x.dtype)
+
+  def _inverse_fourier_fft(self, x: jax.Array) -> jax.Array:
+    """Inverse Fourier transform via FFT, from the unstacked representation."""
+    scale = self._fft_inverse_scale
+    with jax.named_scope('inv_fourier_fft'):
+      coefficients = jax.lax.complex(
+          scale * x[..., 0, :, :], -scale * x[..., 1, :, :]
+      )
+      return jnp.fft.irfft(
+          coefficients, n=self.longitude_nodes, axis=-2
+      ).astype(x.dtype)
 
   def inverse_transform(self, x):
     p = self.basis.p
-    f = self.basis.f
     mesh = self.spmd_mesh
     einsum_args = (self.reverse_einsum_arg_order, self.transform_precision)
 
@@ -581,38 +748,41 @@ class FastSphericalHarmonics(SphericalHarmonics):
     x = jax.named_call(_transform_einsum, name='inv_legendre')(
         'mjl,...sml->...smj', p, x, mesh, *einsum_args
     )
-    if self.stacked_fourier_transforms:
-      # note: explicit matrix multiplication seems to be faster than using an
-      # explicit FFT at the resolutions we use.
+    if self.resolved_fourier_method == 'fft':
+      x = self._inverse_fourier_fft(x)
+    elif self.stacked_fourier_transforms:
+      # note: on TPU, explicit matrix multiplication seems to be faster than
+      # using an explicit FFT at the resolutions we use.
       x = jax.named_call(_transform_einsum, name='inv_fourier')(
-          'ism,...smj->...ij', f, x, mesh, *einsum_args
+          'ism,...smj->...ij', self.basis.f, x, mesh, *einsum_args
       )
     else:
       x = _stack_m(x, mesh)
       x = jax.named_call(_transform_einsum, name='inv_fourier')(
-          'im,...mj->...ij', f, x, mesh, *einsum_args
+          'im,...mj->...ij', self.basis.f, x, mesh, *einsum_args
       )
     return x
 
   def transform(self, x):
-    w = self.basis.w
-    f = self.basis.f
-    p = self.basis.p
     mesh = self.spmd_mesh
     einsum_args = (self.reverse_einsum_arg_order, self.transform_precision)
 
-    x = w * x
-    if self.stacked_fourier_transforms:
-      x = jax.named_call(_transform_einsum, name='fwd_fourier')(
-          'ism,...ij->...smj', f, x, mesh, *einsum_args
-      )
+    if self.resolved_fourier_method == 'fft':
+      # quadrature weights are folded into the forward FFT scale
+      x = self._fourier_fft(x)
     else:
-      x = jax.named_call(_transform_einsum, name='fwd_fourier')(
-          'im,...ij->...mj', f, x, mesh, *einsum_args
-      )
-      x = _unstack_m(x, mesh)
+      x = self.basis.w * x
+      if self.stacked_fourier_transforms:
+        x = jax.named_call(_transform_einsum, name='fwd_fourier')(
+            'ism,...ij->...smj', self.basis.f, x, mesh, *einsum_args
+        )
+      else:
+        x = jax.named_call(_transform_einsum, name='fwd_fourier')(
+            'im,...ij->...mj', self.basis.f, x, mesh, *einsum_args
+        )
+        x = _unstack_m(x, mesh)
     x = jax.named_call(_transform_einsum, name='fwd_legendre')(
-        'mjl,...smj->...sml', p, x, mesh, *einsum_args
+        'mjl,...smj->...sml', self.basis.p, x, mesh, *einsum_args
     )
     x = _stack_m(x, mesh)
     return x
@@ -708,6 +878,10 @@ class Grid:
     spmd_mesh: mesh to use for parallelism in the single program multiple device
       (SPMD) paradigm with distributed JAX arrays, if any. Required if using
       model parallelism.
+    basis_as_jax_arrays: controls whether the Fourier / Legendre basis matrices
+      are stored as ``jax.Array`` or as numpy arrays. See
+      ``SphericalHarmonics.basis_as_jax_arrays`` for details. ``None`` (default)
+      defers to the subclass default.
   """
 
   longitude_wavenumbers: int = 0
@@ -719,6 +893,7 @@ class Grid:
   radius: float | None = None
   spherical_harmonics_impl: SphericalHarmonicsImpl = RealSphericalHarmonics
   spmd_mesh: jax.sharding.Mesh | None = None
+  basis_as_jax_arrays: bool | None = None
 
   def __post_init__(self):
     if self.radius is None:
@@ -945,6 +1120,7 @@ class Grid:
         longitude_nodes=self.longitude_nodes,
         latitude_nodes=self.latitude_nodes,
         latitude_spacing=self.latitude_spacing,
+        basis_as_jax_arrays=self.basis_as_jax_arrays,
         **kwargs,
     )
 

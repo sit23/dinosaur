@@ -28,6 +28,7 @@ import dinosaur.pytree_utils
 import dinosaur.radiation
 import dinosaur.rayleigh_bottom_drag
 import dinosaur.scales
+import dinosaur.semi_lagrangian
 import dinosaur.shallow_water
 import dinosaur.shallow_water_states
 import dinosaur.sigma_coordinates
@@ -38,4 +39,4 @@ import dinosaur.vertical_interpolation
 import dinosaur.weatherbench_utils
 import dinosaur.xarray_utils
 
-__version__ = "1.3.6"  # keep sync with pyproject.toml
+__version__ = "1.5.1"  # keep sync with pyproject.toml
