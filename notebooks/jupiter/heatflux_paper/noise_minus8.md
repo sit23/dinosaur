@@ -56,3 +56,38 @@ Scripts: noise_source.py (per-term variance budget in n = 81–85 from a checkpo
 2. GPU, ~1 GPU-h: a 300-d branch of −8 and 0 with the candidate fix. For example, zero the top one or two total wavenumbers of the state each step (a sharp spectral cutoff); or a stronger filter only if step 1 finds nothing.
    - Pass criteria: the per-n spectrum has no even/odd spike at n = 81–85, and KE, AHT, polar-cap EKE (clip=False) and the n ≤ 60 census change by less than the 300-d variability.
    - --isca_filter exists, but it replaces keheat, so use it only for the spectral-shape check.
+
+## (a) Edge-mode diagnosis and filter test (2026-11-18, director-approved; ~1.4 GPU-h used)
+### Is it upstream dinosaur? NOT as a linear dycore bug
+- edge_integrate.py: upstream PrimitiveEquations + imex_rk_sil3 only (no physics, no filter), from a horizontally uniform resting atmosphere plus 1e-3 × the −8 edge pattern (n ≥ 81).
+  - Over 8 days the band KE oscillates (0.99–1.39× its start) and band ζ² stays 1.00 ± 0.03. **The edge is neutral about rest.** No minimal upstream reproducer exists.
+  - The instantaneous "production" in noise_source.py / edge_linear.py (+1.8/day ζ, +27/day δ, even about rest) is fast gravity-wave exchange. **Single-snapshot budgets can't identify the source; disregard them as source evidence.**
+- Regrowth twin (GPU, full model, 10 d): start A = −8 fix+keheat end state; start B = the same with n ≥ 81 zeroed. regrow_analysis.py, level 30, normalised by A:
+  - The non-mode edge (odd-n ζ, even-n δ) refills to ~0.4 within a day.
+  - **The mode (even-n ζ, odd-n δ) regrows exponentially from 0.02**, at ~0.25–0.3/day (e-folding 3.5–4 d): ζ-even 0.06 (day 1) → 0.10 (day 4) → 0.24 (day 8) → 0.43 (day 10).
+  - So it's a slow instability of the edge modes about the −8 flow.
+- Component switches (edge_regrow_driver.py, plain per-field filter, ζ-even at day 7):
+  - all 0.24; dyn+rad+conv 0.23; dyn+rad 0.18; dyn+conv 0.13; dyn+drag+sponge 0.13; dyn only 0.12.
+  - It grows with the dynamics alone (needs the flow). Radiation (and radiation + convection) roughly doubles the growth.
+  - The physics put no variance into the edge directly (≈0 snapshot production in T), so they act by keeping the flow forced.
+  - keheat and t00_offset are excluded: the pre-fix sweep had the same 59 %.
+- **Verdict:** a flow-dependent instability of parity-locked edge modes in the upstream dycore with our (weak, del⁴ 12 h) vorticity filter. Upstream's usual configs use a strong exponential filter at the edge. Nothing clean to report upstream.
+
+### Filter test: candidate vor del⁸ τ = 3 h (--vor_order 4 --vor_tau_h 3), fix+keheat, 300 d, −8 and 0, vs control
+Run dirs: /disca/share/sit204/dinosaur_runs/edgetest. h1/h2 = days 0–150 / 150–300.
+
+| run | KE h1/h2 | polar cap EKE h1/h2 | AHT direct (implied) h1/h2 | census n ≤ 60 cyc/anti, radius | ζ frac n81–85 | ζ n=84, δ n=85 (× n70–80) |
+|---|---|---|---|---|---|---|
+| −8 ctl | 8.53/8.57 | 0.38/0.40 | 0.66/0.77 (0.67) | 12.1/10.9, 628/598 | 0.61 | 140×, 300× |
+| −8 vf | 8.57/8.10 | 0.43/0.44 | 0.47/0.52 (0.65) | 10.1/8.8, 647/654 | 0.14 | 25×, 69× |
+| 0 ctl | 10.95/11.04 | 1.45/2.17 | 4.48/4.35 (3.95) | 16.5/17.6, 712/693 | 0.085 | 4.4×, 20× |
+| 0 vf | 12.83/13.65 | 3.38/2.34 | 3.80/3.65 (3.95) | 12.8/13.3, 771/786 | 0.027 | 2.5×, 12× |
+
+- **FAILS both pass criteria.** The spike is reduced but not gone at −8 (parity spikes remain).
+- At 0 the large scale moves beyond variability: KE +16–24 %, vortex count −22 %, size +10 %, direct AHT −0.7 PW. del⁸ 3 h is weaker than del⁴ 12 h below n ≈ 60, so the resolved flow responds. **Not adopted.**
+- New: the direct-minus-implied AHT gap shrinks or reverses with the edge filter in both runs (−8: 0.66–0.77 → 0.47–0.52 vs 0.65 implied; 0: 4.4 → 3.7 vs 3.95). **The direct AHT is sensitive to the edge noise.** Part of the unexplained gap is numerical.
+- Implication for the paper: KE, polar EKE, vortex counts and direct AHT at T85 carry a filter-choice sensitivity of ~10–25 % (at 0). Jets are robust (identical in every run).
+
+### Options (none applied)
+1. A sharp exponential-cutoff filter acting only above n ≈ 75 for ζ and δ, inside the keheat KE→heat return, leaving n < 75 untouched. This targets the edge without changing the resolved range. ~0.5 d code + ~1 GPU-h test, same criteria.
+2. Accept the edge mode and report filter sensitivity. Use the n ≤ 60-filtered census and implied AHT, and state a filter-choice uncertainty.
