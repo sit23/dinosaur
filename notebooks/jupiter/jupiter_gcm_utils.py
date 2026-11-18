@@ -98,8 +98,12 @@ def trajectory_to_xarray(
   dimensionalize_ = functools.partial(dimensionalize, physics_specs)
 
   trajectory_dict, _ = dinosaur.pytree_utils.as_dict(trajectory)
+  # clip=False: exact u, v for the truncated state, as the dynamics use. The
+  # default clip=True drops the n = L+1 part of u cos(lat) and puts a spurious
+  # EKE spike on the pole-most rows (heatflux_paper/polerow_diagnosis.md).
   u, v = dinosaur.spherical_harmonic.vor_div_to_uv_nodal(
-      coords.horizontal, trajectory.vorticity, trajectory.divergence
+      coords.horizontal, trajectory.vorticity, trajectory.divergence,
+      clip=False,
   )
 
   trajectory_dict.update({

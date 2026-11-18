@@ -421,8 +421,10 @@ def make_step_filter(
     nodal_surface_pressure = jnp.exp(nodal_log_surface_pressure)
     p_half = boundaries * nodal_surface_pressure
 
+    # clip=False, as the dycore's own winds: clip=True gives a spurious
+    # pole-row shear (heatflux_paper/polerow_diagnosis.md).
     u, v = spherical_harmonic.vor_div_to_uv_nodal(
-        coords.horizontal, state.vorticity, state.divergence
+        coords.horizontal, state.vorticity, state.divergence, clip=False
     )
     if isca_heights:
       z_full = isca_full_level_height(
