@@ -35,3 +35,29 @@ Filter sensitivity at 0 (edgetest runs, 300 d):
   - The forward-cascade range is in the filter-affected band.
 - **Needs:** T170 (+8 at T170 never ran) to move the forward-cascade range away from the filter, and a model L_D estimate.
 - Polar spectra (Siegelman 2022): coordinating with worker-jpoles. Shared estimator on a polar-stereographic grid is proposed.
+
+## Polar spectra (Siegelman et al. 2022 estimator), first model results
+- Script: polar_spectra.py, shared with worker-jpoles, which runs it on the Juno grids.
+- **Method follows THEIR CODE** (moist_convection.py l.190–206), not a mirror scheme:
+  - u, v are linearly detrended along both axes, Butterworth low-passed (order 1, 250 km), FFT of the box itself (no window), azimuthal binning.
+  - The KE flux comes from the same filtered fields.
+  - Mirroring is only their path for vorticity/divergence. With scalar mirroring the advective transfer is identically zero, so Π can't come from mirrored fields.
+- **Estimator properties (synthetic tests):**
+  - True k⁻⁴ᐟ³ reads −1.28. True k⁻³ reads −2.41, because edge leakage biases steep spectra towards −2.
+  - Σ T ≠ 0 in a non-periodic box.
+  - Both apply equally to model and observations.
+- Model: u, v at ~1 bar (clip=False), rotated to map-frame components, on an orthographic box 14,000 × 14,000 km at 100 km centred on the N pole (poleward of ~67° on the small planet). 10 snapshots at 10-d spacing.
+
+| run | box KE (m²/s²) | slope 2,000–7,000 km | slope 1,250–2,500 km | Π at L = 7,000/5,000/2,500/1,500 km (W/kg) |
+|---|---|---|---|---|
+| T85 −8 | 0.20 | −0.41 | −5.5 | ~1e-10 to 6e-9 (noise) |
+| T85 0 | 0.72 | −2.12 | −6.0 | −1e-8 / +3e-9 / +2e-8 / +2e-8 |
+| T85 +4 | 0.51 | −1.99 | −4.6 | −1e-8 / −2e-8 / −2e-8 / −2e-8 |
+| T85 +8 | 1.25 | −1.99 | −4.3 | −2e-8 / −5e-8 / +3e-9 / +1e-8 |
+| T170 −8 | 0.97 | −0.15 | −1.36 | ~±1e-8 |
+
+- **Main point: the model's polar region is far too quiet.**
+  - Box KE is 0.2–1.3 m²/s², against Juno polar winds of tens of m/s (hundreds of m²/s²). Polar fluxes are ~1e-8 W/kg, against ~1e-6 globally.
+  - At T85 the polar scales below ~2,500 km fall in the resolution/filter cut-off (steep −4 to −6).
+  - Siegelman's k⁻⁴ᐟ³ range (100–1,600 km) is unresolved. Only their k⁻³ range (> 1,600 km) is comparable. The model's −2 there is consistent with a steeper true slope, given the estimator bias.
+- Implication for the paper: polar cyclones and Juno-like polar turbulence need much more polar energy input (moist convection, which isn't in this dry model, per Siegelman) and resolution. Worth stating as a model limitation, or as a reason for a convective-forcing experiment.
