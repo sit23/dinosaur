@@ -1,3 +1,5 @@
+> **2026-11-18 corrections (polerow_diagnosis.md):** saved u, v are clip=True artefacts near the poles, so recompute EKE from ζ, δ with clip=False (true polar-cap EKE: −8 0.37 … +8 5.34, ×14.5). The −8 cyclone preference is RETRACTED (grid-scale ζ noise at −8, at T85 and T170). Vortex size grows only ~25 % with del_flux at a fixed spectral cutoff.
+
 # del_flux sweep: first results (2026-11-16)
 
 Five 10,000-d runs of small-Jupiter T85 in the validated configuration (drag everywhere + Isca sponge + Isca κ, no vertical diffusion). Each branches from day 27,000 of the validation run. The internal flux uses Isca's Legendre-P2 profile with global mean 5.7 W/m²; positive del_flux is equator-enhanced. Statistics come from the last 3,000 d (every second 50-d chunk, `sweep_analysis.py`).

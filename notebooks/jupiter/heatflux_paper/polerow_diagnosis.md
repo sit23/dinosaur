@@ -13,7 +13,8 @@
 | T170 −8 | 39.1 / 23.1 | 0.93 / 0.89 (+5 %) | poleward of ~81° |
 
 - Zonal-mean u is unaffected except at the last 1–2 rows, so the jet latitudes stand. ζ is exact, so the census is unaffected by THIS artefact (but see below).
-- Corrected polar-cap EKE (pre-fix sweep; the cap result in sweep_results.md needs updating): −8 0.38, 0 ~1.5, +8 4.2. The increase with del_flux is STRONGER (×11 from −8 to +8, not ×5.5).
+- Corrected polar-cap EKE, like for like (fix+keheat branches, last 1,000 d, clip=False): −8 0.37, 0 1.53, +4 2.12, +8 5.34 (clip=True: 0.75/1.63/2.16/5.37). The increase with del_flux is STRONGER: ×14.5 from −8 to +8 (×7.2 with clip=True).
+- **The spike and the −8 grid noise (below) are one mechanism.** The clipped term is u cos φ's n = L+1 component, which is fed by ψ, χ at n ≈ L. At −8, 59 % of the 1-bar enstrophy is at n = 81–85, so the clip error is largest there.
 - With clip=False, T170 −8 EKE still rises towards the pole (2 J/kg at 84.6° → 23 at 89.5°). A flow across the pole has finite u, v at the pole, so this can be physical; T85 −8 is flat (0.2–0.4). Minor; not pursued.
 
 ## Proposed fixes (none applied to production yet)
@@ -34,5 +35,24 @@
   - Full: cyclones 9.3, anticyclones 5.1, radius 376/343 km.
   - n ≤ 60: 12.2 / 11.7, radius 612/616 km. n ≤ 42: 8.4 / 8.6, radius 718/744 km.
   - 0 keheat: full 17.1/18.1 (610/599 km); n ≤ 60 16.2/15.6 (689/710 km).
-  - **The −8 cyclone preference is RETRACTED: it was grid-scale noise.** The vortex size growth with del_flux mostly disappears too (n ≤ 60: −8 ~614 km vs 0 ~700 km).
+- **Same-cutoff census, all T85 runs** (keheat branches; −4 = pre-fix sweep), cyclones/anticyclones per hemisphere, median radius (km):
+
+| del_flux | full | n ≤ 60 | n ≤ 42 |
+|---|---|---|---|
+| −8 | 9.3/5.1, 376/343 | 12.2/11.7, 612/616 | 8.4/8.6, 718/744 |
+| −4 | 13.9/11.9, 506/514 | 14.9/15.4, 722/726 | 10.2/11.2, 804/785 |
+| 0 | 17.1/18.1, 610/599 | 16.2/15.6, 689/710 | 11.2/10.7, 827/828 |
+| +4 | 17.1/16.3, 629/679 | 14.3/14.2, 740/777 | 10.0/9.8, 923/957 |
+| +8 | 15.4/13.6, 713/730 | 14.3/13.0, 766/773 | 11.0/9.7, 888/911 |
+
+- **T170 −8 census** (ζ resolved to n = 170):
+  - full: 26.4/26.9, radius 201/199 km. The radius halves with the grid, so these are grid-scale features.
+  - n ≤ 120: 10.6/9.3, 313/321 km.
+  - n ≤ 85: 5.5/5.5, 454/462 km.
+  - No cyclone preference at any cutoff, and nothing at ~400 km survives at T170. So it is not an under-resolved real feature either.
+- **Verdict: the −8 cyclone preference is RETRACTED** (grid-scale noise at both resolutions).
+- **The size trend survives only weakly.** At the same cutoff, radius grows ~25 % from −8 to +4/+8 (n ≤ 60: 614 → 722 → 700 → 758 → 770; n ≤ 42: 731 → 795 → 828 → 940 → 900). The full-resolution ×2 was mostly the noise in −8 and −4.
+- −8 has the fewest vortices at n ≤ 60. The census needs a fixed physical cutoff (or a tracker on smoothed ζ) for the paper.
+- Level 0 carries noise (30 % at −8, 10 % at 0) while level 10 is ~0 in every run. That suggests a separate source at the top, which fits (C) item 1 (thick top layer), so item 1 may not be safely deferrable.
+- Direct AHT: aht_dinosaur.py reads the saved (clipped) v, and aht_budget.py uses the default clip. A random v error mostly cancels in v'T', but the unexplained −8 regional AHT gap sits where the clip error and the noise are largest. Recompute it with clip=False as part of the noise diagnosis.
 - Next (proposal): diagnose the −8 noise source on CPU (~0.5 d). Look at the T noise and convection-mask structure and which tendency term (tendency_by_term.py) injects energy at n > 80. Then fix (smooth the convective adjustment, or use a stronger/scale-aware filter) before the −8 reruns and the census/tracking work.

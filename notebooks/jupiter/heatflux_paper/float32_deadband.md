@@ -103,7 +103,7 @@ So the deadband bites near equilibrium only.
 | −8 control | 9.6 | 4.3 | 376 / 350 |
 | −8 keheat | 9.3 | 5.1 | 376 / 343 |
 
-  So the −8 cyclone preference and the size-vs-del_flux trend survive.
+  So the −8 cyclone preference and the size-vs-del_flux trend survive. **SUPERSEDED 2026-11-18 (polerow_diagnosis.md): the −8 cyclone preference is grid-scale noise (retracted); the size trend is ~25 %, not ×2. The polar-cap EKE values in this file use clipped u, v (the −8 values are ~2× too high).**
 - **Verdict (tested: del_flux 0 and −8 only):**
   - The 0 and −8 behaviour survives at the qualitative level: the −8 cyclone preference, the vortex sizes, the absence of jets at −8, and the jet latitudes at 0 (within one grid row).
   - The quantitative values move by 10–20 %, and KE is still rising at 2,000 d, so that is a lower bound, not the equilibrium change.
