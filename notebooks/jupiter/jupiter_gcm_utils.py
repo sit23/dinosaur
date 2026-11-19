@@ -582,9 +582,15 @@ def ke_conserving_vor_div_step_filter(
     edge_n0: int | None = None,
     edge_tau: float | None = None,
     edge_order: int = 2,
+    uniform_dsigma: 'np.ndarray | None' = None,
 ):
   """Per-field diffusion of divergence and vorticity that returns the kinetic
   energy it removes as heat, locally (per grid point and level).
+
+  uniform_dsigma (layer sigma thicknesses): if given, the KE loss is instead
+  returned Isca-style (spectral_dynamics do_energy_correction) as ONE globally
+  uniform temperature increment, c = <dKE>_mass / cp, the mass-weighted
+  (ps * dsigma * area) global mean, added to every level and point.
 
   dKE = KE(before) - KE(after) is computed on the nodal grid from the true
   (u, v) (clip=False, so the top mode, which is damped hardest, is
@@ -624,7 +630,15 @@ def ke_conserving_vor_div_step_filter(
       filtered = dataclasses.replace(
           filtered, vorticity=filtered.vorticity * edge,
           divergence=filtered.divergence * edge)
-    heat = grid.to_modal((ke_before - ke(filtered)) / cp)
+    dke = ke_before - ke(filtered)
+    if uniform_dsigma is not None:
+      ps = jnp.exp(grid.to_nodal(u_next.log_surface_pressure))  # [1, lon, lat]
+      dsig = jnp.asarray(uniform_dsigma, dke.dtype)[:, None, None]
+      c = grid.integrate((dke * ps * dsig).sum(0)) / grid.integrate(ps[0]) / cp
+      heat = dinosaur.spherical_harmonic.add_constant(
+          jnp.zeros_like(filtered.temperature_variation), c)
+    else:
+      heat = grid.to_modal(dke / cp)
     return dataclasses.replace(
         filtered, temperature_variation=filtered.temperature_variation + heat)
 
@@ -749,6 +763,7 @@ def run_integration_chunked(
     edge_n0: int | None = None,
     edge_tau: 'units.Quantity | None' = None,
     edge_order: int = 2,
+    ke_return: str = 'local',
 ):
   """Runs a long integration in checkpointed chunks.
 
@@ -880,6 +895,7 @@ def run_integration_chunked(
           float(b) for b in coords.vertical.boundaries
       ],
       'filter_type': filter_type,
+      **({'ke_return': ke_return} if ke_return != 'local' else {}),
       'has_extra_filters': bool(extra_filters),
   }
   if t00_offset:
@@ -962,6 +978,8 @@ def run_integration_chunked(
               coords.horizontal, dt, div_tau_nondim, div_order,
               vor_tau_nondim, vor_order, cp=physics_specs.R / physics_specs.kappa,
               edge_n0=edge_n0, edge_order=edge_order,
+              uniform_dsigma=(np.asarray(coords.vertical.layer_thickness)
+                              if ke_return == 'uniform' else None),
               edge_tau=None if edge_n0 is None else physics_specs.nondimensionalize(edge_tau),
           ),
       ]

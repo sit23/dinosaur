@@ -71,3 +71,12 @@ Driver: run_sb81_iscafilt_ext.sh; done-file SB81ISCAF.done.
 
 ## Test 3 RESULT: numerical blow-up, killed at day 30 (not a KE pass/fail)
 With --isca_filter, KE (snapshot) went 14 → 45 → 61 → 81 J/kg at days 10/20/30; max |u| ~100 m/s. The zonal-mean KE was unchanged; the EDDY KE grew ~10× at mid-levels. Cause: Isca's filter damps only n > 60, while our per-field filter also damps DIVERGENCE strongly at every n (del⁴, 2 h at the truncation). In dinosaur's IMEX-RK scheme, without that divergence damping the eddies run away. Isca survives the same filter, probably because of its leapfrog/Robert time scheme's own damping. So Isca's filter is not transferable as-is, and "use Isca's filter" is not an option for the paper config.
+
+## Test 4 (option A, director-approved 2026-11-19): hybrid + per-field filter + UNIFORM energy return (--keheat --keheat_uniform)
+New option: ke_conserving_vor_div_step_filter(uniform_dsigma=...) returns the filter KE loss as ONE globally uniform T increment, c = <dKE>_mass/cp. This is Isca's do_energy_correction form, applied to the filter loss only.
+- CPU test in float64 (NOKH checkpoint, exaggerated dt/tau): energy residual exactly 0; dT uniform at 1.6e-8 (nondim) at every point.
+- In float32 production the per-step c is only a few ulp of the t00-offset carrier: resolved, but with unbiased roundoff noise. Check the global energy budget after the run.
+Branched from the SB81NOKH end state, 6,000 d at dt 10. Done-file SB81KHU.done. Criteria, set before the run (time-mean KE via ke_matched.py, last 1,800 d):
+- PASS vs Isca: KE 8.09 ±10 % (7.28–8.90); 1-bar jets within 2° (11/30/51°); u_eq within 2 m/s of −4.0.
+- keheat-location hypothesis: SUPPORTED if KE(uniform) sits ≥ 1.5 J/kg below hybrid+local keheat (12.29), i.e. ≤ ~10.8, near the no-return 10.45. REJECTED if KE(uniform) ≥ ~11.8 (the same as local).
+- Expectation: given NOKH (10.45) and the core's u_eq −10, the Isca PASS is unlikely; the hypothesis test is the main output.
