@@ -351,3 +351,5 @@ AHT (`aht_dinosaur.py`, same window):
 - global TOA net −5.52 W/m² (+0.18 W/m² column heating, storage 0.00).
 
 **Conclusion:** with drag everywhere + sponge and Isca's κ, dinosaur reproduces Isca's thermal structure to 0.6 K RMS (the old ~2 K deep bias was κ/c_p) and its circulation and eddy heat transport to within a few per cent. The remaining differences are the top-level polar zigzag inside the sponge and two open dycore items (above), none of which affects the ≥ 0.1 bar diagnostics.
+
+> **CORRECTION 2026-11-19 (sb81_revalidation.md):** The "KE 9.1 vs Isca 9.4" in the validation table above compares dinosaur 10-d SNAPSHOTS with Isca 90-d MEANS. Like-for-like (KE of the 1,800-d time-mean flow), dinosaur is 6.47 vs Isca 8.09 (−20 %). The 1-bar jet latitudes also differ (dinosaur 26/47/69°, Isca 11/30/51/69°).

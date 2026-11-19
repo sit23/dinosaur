@@ -22,3 +22,28 @@ Script: heatflux_paper/compare_sb81_revalidation.py (vT peak uses each model's o
   - KE → 15–16: keheat is the cause and the core is cleared.
   - KE levels off near 10–11: the core is the cause; next, a no-keheat branch from the SB81 end state.
 - Implication: if keheat is the cause, the fix+keheat sweep KE/EKE numbers (×5.8, ×14.5) are not equilibrated and are suspect, and the from-scratch sweep config needs rethinking (e.g. Isca-like uniform energy return).
+
+## UPDATE 2026-11-19 (midday): attribution test 1 + matched KE metric (ke_matched.py)
+KHEXT (sigma + keheat + t00off, 6,000 d at dt 10 from the 2,000-d _br branch) settles at a snapshot KE of 12.1 J/kg, flat (+0.4 %/1,000 d). Neither clean outcome: keheat adds ~3 J/kg on the sigma core and the hybrid core adds ~3.5 more (assuming additivity, untested).
+
+**Method correction.** Isca's atmos_3monthly fields are 90-d MEANS (diag_table time-avg .true.; average_DT = 90 d), so its "KE" excludes transient eddy KE, while dinosaur's comes from 10-d snapshots. Matched metric: KE of the time-mean flow over the same 1,800-d window (1,000 d for the 2,000-d _br), cos-weighted, level mean:
+
+| run | KE snapshots | **KE time-mean** | KE of [ū] | u_eq 1 bar | 1-bar jet peaks 0–70N (lat:u) |
+|---|---|---|---|---|---|
+| Isca drag_full | — | **8.09** | 8.06 | −4.0 | 11:10.2 30:7.4 51:3.2 69:0.5 |
+| sigma 13 Nov (no keheat, no t00off) | 9.12 | **6.47** (−20 %) | 6.45 | −5.1 | 26:8.6 47:6.3 69:2.5 |
+| sigma fix-only _br (t00off) | 9.15 | **6.49** (−20 %) | 6.47 | −5.4 | 18:6.8 34:7.7 55:4.6 |
+| sigma keheat KHEXT | 12.07 | **9.26** (+14 %) | 9.24 | −5.7 | 20:9.6 40:8.4 62:4.8 |
+| SB81 keheat | 15.69 | **12.29** (+52 %) | 12.27 | −10.0 | 9:9.2 26:12.3 50:7.9 |
+
+- The 13 Nov "KE 9.1 vs 9.4 match" was a method artefact: like-for-like, the old validated run is 20 % LOW. jet_discrepancy.md's validation table needs this correction.
+- The SB81 excess is +52 % (not +67 %).
+- Isca sits between sigma+keheat (+14 %) and sigma without energy return (−20 %).
+- 1-bar jet LATITUDES: SB81 (9/26/50°) is the closest match to Isca (11/30/51°). The sigma runs' jets sit at 18–26/34–47/55–69°. So SB81 gets the jet positions right but too strong (12.3 vs 7.4 m/s at ~30°).
+- Almost all the time-mean KE is in [ū].
+
+## Attribution test 2 (running): hybrid core, NO keheat (t00off), 6,000 d from the SB81 end state
+Driver: run_sb81_nokeheat_ext.sh; run ..._t00off_sb81_gmIC_del_flux_0_nokh; done-file SB81NOKH.done. Outcomes, written down before the result (time-mean KE; sigma fix-only = 6.5, Isca = 8.1):
+- ≈ 6.5: the core is neutral; local keheat causes the excess and the hybrid core amplifies it. Proposed paper config: Isca-like UNIFORM energy return (Stephen's call).
+- ≥ ~9: the core adds KE on its own. Before any sweep, check on CPU the per-level drag and sponge coefficients in both configs and the SB81 physics-level adapter.
+- Not flat (> 1 %/1,000 d over the last 1,000 d): extend rather than call it.
