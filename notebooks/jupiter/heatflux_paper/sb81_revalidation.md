@@ -61,3 +61,10 @@ SB81NOKH (hybrid, t00off, NO keheat; 6,000 d from the SB81 end state): time-mean
 - Both cores are now off Isca's KE in opposite directions (sigma −20 %, hybrid +29 % without energy return). The hybrid core matches Isca in the jet latitudes and the polar top; the sigma core matches neither.
 - Remaining known config difference from Isca: the HORIZONTAL DAMPING. Isca uses exponential_cutoff, n > 60, order 4, 2 h; we use the per-field del⁴ with 12 h at the truncation. filter_sensitivity.md showed this moves KE by −15…+24 %. A second difference is energy return: Isca returns uniformly; we have none (fix) or local (keheat).
 - Proposed next test (~3 GPU-h, not launched): hybrid + --isca_filter (Isca's damping), branched from the SB81NOKH end state. If KE drops to ~8, the paper config is hybrid + Isca filter (+ an Isca-like uniform energy return, small code change).
+
+## Test 3 (director-approved 2026-11-19): hybrid + --isca_filter, no keheat, t00off, 6,000 d from the SB81NOKH end state
+Pass criteria, set before launch (director), measured over the last 1,800 d with ke_matched.py against Isca drag_full:
+- time-mean KE within ±10 % of 8.09 (7.28–8.90);
+- 1-bar jet latitudes within 2° of Isca (11/30/51°);
+- 1-bar equatorial u within 2 m/s of Isca (−4.0, i.e. −6.0 … −2.0).
+Driver: run_sb81_iscafilt_ext.sh; done-file SB81ISCAF.done.
