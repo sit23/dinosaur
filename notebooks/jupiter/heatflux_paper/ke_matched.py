@@ -7,7 +7,8 @@ ISCA = '/home/links/sit204/isca_data_drag_full/small_giant_planet_t85_low_diss_c
 RUNS = [('Isca drag_full', ISCA, 1800), ('sigma 13 Nov (no kh)', OLD, 1800),
         ('sigma fix-only _br', f'{S}/smallJ_t85_validated_t00off_del_flux_0_br', 1000),
         ('sigma keheat KHEXT', f'{S}/smallJ_t85_validated_keheat_t00off_del_flux_0_ext', 1800),
-        ('SB81 keheat', f'{S}/smallJ_t85_validated_keheat_t00off_sb81_gmIC_del_flux_0', 1800)]
+        ('SB81 keheat', f'{S}/smallJ_t85_validated_keheat_t00off_sb81_gmIC_del_flux_0', 1800),
+        ('SB81 no keheat NOKH', f'{S}/smallJ_t85_validated_t00off_sb81_gmIC_del_flux_0_nokh', 1800)]
 def cm(f, lat):
     w = np.cos(np.deg2rad(lat)); return float((f * w).sum() / w.sum())
 print(f"{'run':22s} {'win':>5} {'KE snap':>7} {'KE tmean':>8} {'KE [u]':>7} {'u_eq':>6} {'1-bar jets >0 (lat:u), 0-70N':s}")

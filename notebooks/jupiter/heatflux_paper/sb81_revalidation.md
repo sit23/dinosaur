@@ -47,3 +47,17 @@ Driver: run_sb81_nokeheat_ext.sh; run ..._t00off_sb81_gmIC_del_flux_0_nokh; done
 - ≈ 6.5: the core is neutral; local keheat causes the excess and the hybrid core amplifies it. Proposed paper config: Isca-like UNIFORM energy return (Stephen's call).
 - ≥ ~9: the core adds KE on its own. Before any sweep, check on CPU the per-level drag and sponge coefficients in both configs and the SB81 physics-level adapter.
 - Not flat (> 1 %/1,000 d over the last 1,000 d): extend rather than call it.
+
+## UPDATE 2026-11-19 (afternoon): attribution test 2 — the hybrid core adds KE on its own
+SB81NOKH (hybrid, t00off, NO keheat; 6,000 d from the SB81 end state): time-mean KE **10.45** (snapshot 13.9). sigma fix-only gives 6.49 and Isca 8.09. u_eq −10.0; 1-bar jets 9:9.1 27:10.5 54:6.0.
+- The KE series is still falling slowly: 16.0 → 13.9 snapshot over 6,000 d, last 1,000 d −1.4 %/1,000 d, so not quite flat. At that rate it would take more than 20,000 d to reach the sigma value, so the verdict doesn't depend on it.
+- Pre-set outcome "≥ ~9": **the core adds ~+4 J/kg time-mean KE on its own (+60 % vs sigma)**, and keheat adds ~+2–3 on either core (sigma +2.8, hybrid +1.8).
+- The equatorial subrotation (−10 vs −4) is a CORE effect: it's identical with and without keheat.
+- CPU wiring audit: no wiring cause.
+  - Bottom drag (sigma_b = 0.85) acts on 1 level in both configs, with ramp 0.645 (midpoint) vs 0.642 (SB81).
+  - The sponge covers the same 14 levels.
+  - Full levels differ only at the top level (σ 0.0062 midpoint vs 0.0046 SB81/Isca); levels 2–40 agree to < 0.1 %.
+  - So the KE difference comes from the dycore's vertical discretisation itself, not from how the physics is wired.
+- Both cores are now off Isca's KE in opposite directions (sigma −20 %, hybrid +29 % without energy return). The hybrid core matches Isca in the jet latitudes and the polar top; the sigma core matches neither.
+- Remaining known config difference from Isca: the HORIZONTAL DAMPING. Isca uses exponential_cutoff, n > 60, order 4, 2 h; we use the per-field del⁴ with 12 h at the truncation. filter_sensitivity.md showed this moves KE by −15…+24 %. A second difference is energy return: Isca returns uniformly; we have none (fix) or local (keheat).
+- Proposed next test (~3 GPU-h, not launched): hybrid + --isca_filter (Isca's damping), branched from the SB81NOKH end state. If KE drops to ~8, the paper config is hybrid + Isca filter (+ an Isca-like uniform energy return, small code change).
