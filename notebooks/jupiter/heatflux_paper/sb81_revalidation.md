@@ -80,3 +80,19 @@ Branched from the SB81NOKH end state, 6,000 d at dt 10. Done-file SB81KHU.done. 
 - PASS vs Isca: KE 8.09 ±10 % (7.28–8.90); 1-bar jets within 2° (11/30/51°); u_eq within 2 m/s of −4.0.
 - keheat-location hypothesis: SUPPORTED if KE(uniform) sits ≥ 1.5 J/kg below hybrid+local keheat (12.29), i.e. ≤ ~10.8, near the no-return 10.45. REJECTED if KE(uniform) ≥ ~11.8 (the same as local).
 - Expectation: given NOKH (10.45) and the core's u_eq −10, the Isca PASS is unlikely; the hypothesis test is the main output.
+
+## Test 4 RESULT (finished 13:51 UTC 19 Nov)
+| run | KE time-mean | u_eq | 1-bar jets (lat:u) |
+|---|---|---|---|
+| Isca | 8.09 | −4.0 | 11:10.2 30:7.4 51:3.2 69:0.5 |
+| hybrid, no return (NOKH) | 10.45 | −10.0 | 9:9.1 27:10.5 54:6.0 |
+| **hybrid, uniform return (KHU)** | **10.47** | **−9.0** | 9:10.7 32:9.8 57:5.6 |
+| hybrid, local keheat | 12.29 | −10.0 | 9:9.2 26:12.3 50:7.9 |
+- **Isca PASS: NO.** KE +29 % (limit ±10 %); u_eq −9.0 vs −4.0 (limit 2 m/s); jets 9/32/57 vs 11/30/51 (the third jet is 6° off).
+- **keheat-location hypothesis: SUPPORTED (provisional).** Uniform return gives the same KE as no return (10.47 vs 10.45), 1.8 J/kg below local keheat (pre-set threshold ≤ 10.8).
+- Caveats:
+  - KHU is still rising (+1.8 %/1,000 d over the last 1,000 d; the pre-set flatness limit is 1 %).
+  - KHU started from the NOKH state, while local keheat ran from scratch.
+  - A bracketing test from the other side (uniform return branched from the local-keheat end state; it should fall to ~10.5) would make the result robust: ~3 GPU-h.
+  - The float32 energy budget of the uniform return is not yet checked from model output.
+- So the hybrid core's own excess (~+2.4 J/kg time-mean, u_eq −9…−10) is what remains vs Isca, with no energy-return choice fixing it.
