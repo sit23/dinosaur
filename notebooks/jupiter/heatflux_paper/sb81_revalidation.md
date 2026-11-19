@@ -68,3 +68,6 @@ Pass criteria, set before launch (director), measured over the last 1,800 d with
 - 1-bar jet latitudes within 2° of Isca (11/30/51°);
 - 1-bar equatorial u within 2 m/s of Isca (−4.0, i.e. −6.0 … −2.0).
 Driver: run_sb81_iscafilt_ext.sh; done-file SB81ISCAF.done.
+
+## Test 3 RESULT: numerical blow-up, killed at day 30 (not a KE pass/fail)
+With --isca_filter, KE (snapshot) went 14 → 45 → 61 → 81 J/kg at days 10/20/30; max |u| ~100 m/s. The zonal-mean KE was unchanged; the EDDY KE grew ~10× at mid-levels. Cause: Isca's filter damps only n > 60, while our per-field filter also damps DIVERGENCE strongly at every n (del⁴, 2 h at the truncation). In dinosaur's IMEX-RK scheme, without that divergence damping the eddies run away. Isca survives the same filter, probably because of its leapfrog/Robert time scheme's own damping. So Isca's filter is not transferable as-is, and "use Isca's filter" is not an option for the paper config.
