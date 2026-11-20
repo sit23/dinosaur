@@ -57,3 +57,8 @@ material could split into GMD.
 1. **Resolution.** "Polar cyclones / polar turbulence are not resolved." Mitigation: resolve the model's own polar L_d by several grid points (T340+), show convergence between two resolutions, and frame cyclones honestly if only marginally resolved.
 2. **Model physics too simple.** Grey radiation, dry convection, no moist convection, shallow 3-bar domain with a bottom heat flux: "is the heat-flux signal robust?" Mitigation: run it as a controlled sensitivity study; validate against Isca (and the Isca twin, if it runs); test sensitivity to the lid and to dissipation.
 3. **Spin-up / dissipation artefacts.** We have already seen spin-up dominate an apparent 10 K bias, and dissipation choices (sponge, drag) change the circulation. Mitigation: documented spin-up protocol with drift and TOA-balance criteria for every run; a dissipation sensitivity test.
+
+## NEW SECTION (Stephen, 2026-11-20): the magnitude of Jupiter's internal heat flux
+- Our runs use a global-mean internal flux of 5.7 W/m² (the Isca reference value; Voyager-era estimates are ~5.4, from memory and not checked). Li et al. (2018, Nat. Comms 9, 3709; Cassini multi-instrument) found 7.485 W/m², with Bond albedo 0.503.
+- Planned: one run at 7.5 W/m² (del_flux 0, then possibly the del_flux end-members), in the final sweep config. Compare the observables (jets, polar-cap EKE, polar vortices, AHT) with 5.7. That shows how much the conclusions depend on the flux MAGNITUDE vs its latitudinal STRUCTURE.
+- Waiting on: the paper PDF (requested) and the final config (sweep held).
