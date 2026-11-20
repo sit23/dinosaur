@@ -1,5 +1,14 @@
 # Jupiter-config changelog (dinosaur, greyrad branches)
 
+## 2026-11-19: uniform (Isca-style) return of the filter KE loss (greyrad-sb81, 4274162)
+- New run_t85_smallJ_validated.py flag `--keheat_uniform` (with `--keheat`): the KE removed by the vor/div filter is returned as ONE globally uniform T increment, c = <dKE>_mass / cp (Isca do_energy_correction form), instead of locally. Run names get `_keheatU`.
+- jupiter_gcm_utils: ke_conserving_vor_div_step_filter(uniform_dsigma=...), run_integration_chunked(ke_return='local'|'uniform'). The checkpoint config records ke_return only when it is 'uniform', so older checkpoints still resume.
+- Results: heatflux_paper/sb81_revalidation.md (Test 4).
+
+## 2026-11-18/19: hybrid SB81 core (greyrad-sb81, 1d52f59; adopted by Stephen 18 Nov)
+- `--core hybrid`: upstream PrimitiveEquationsHybrid with a = 0 (Isca top, alpha_1 = 1). Physics and sponge on SB81SigmaCoordinates (Isca full levels). Run names get `_sb81`. Base merged with upstream/main abb081f (GPU run-to-run nondeterministic).
+- `--isca_filter` is numerically unstable with this setup (eddy KE runaway); don't use it.
+
 ## 2026-11-18: u, v output and vertical-diffusion winds use clip=False (greyrad-keheat)
 - `notebooks/jupiter/jupiter_gcm_utils.py` `trajectory_to_xarray`: `vor_div_to_uv_nodal(..., clip=False)`.
   - The default `clip=True` dropped the n = L+1 part of u cos φ. That gave a spurious EKE spike on the pole-most rows (×156 at T85 del_flux −8).
