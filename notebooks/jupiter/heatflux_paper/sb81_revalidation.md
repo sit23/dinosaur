@@ -96,3 +96,27 @@ Branched from the SB81NOKH end state, 6,000 d at dt 10. Done-file SB81KHU.done. 
   - A bracketing test from the other side (uniform return branched from the local-keheat end state; it should fall to ~10.5) would make the result robust: ~3 GPU-h.
   - The float32 energy budget of the uniform return is not yet checked from model output.
 - So the hybrid core's own excess (~+2.4 J/kg time-mean, u_eq −9…−10) is what remains vs Isca, with no energy-return choice fixing it.
+
+## KE averaging-order check with the Isca continuation (2026-11-20/21; ke_averaging_check.py, eke_where.py, eke_rot_div.py)
+Isca drag_full continued from res0150 for runs 151–160 (days 27,000–28,800) on maths2: the same executable and an IDENTICAL namelist. The diag_table adds ucomp_sq/vcomp_sq (averaged every step) and atmos_10day_inst (instantaneous every 10 d). Script ~/cluster_jobs/isca_dragfull_keext/run_keext.py. dinosaur = the last 1,800 d of each run. KE = 0.5(u²+v²), zonal mean, cos-lat weighted, unweighted level mean (by index), J/kg.
+
+| | total KE (time-mean of u²) | KE of the time-mean flow | eddy KE (difference) |
+|---|---|---|---|
+| Isca, every-step u² (ucomp_sq) | **18.94** | 7.43 (from 90-d means) | 11.51 |
+| Isca, 10-d snapshots | **18.94** | 7.45 (from snapshots) | 11.48 |
+| dino hybrid + A (uniform return) | 13.98 | 10.47 | **3.51** |
+| dino hybrid, no return | 13.90 | 10.45 | 3.44 |
+| dino hybrid, local keheat | 15.69 | 12.29 | 3.40 |
+| dino sigma, local keheat | 12.07 | 9.26 | 2.82 |
+
+- **Methods check (Stephen's request): PASS.** For Isca, the snapshot method gives exactly the every-step u² result (18.94 = 18.94, and level by level), and the mean-flow KE from snapshots equals that from the 90-d means (7.45 vs 7.43). So 10-d snapshots are an unbiased total-KE estimate, and the dinosaur snapshot numbers can be compared directly with Isca's ucomp_sq.
+- The OLD "Isca KE" (mean of squared 90-d means) is 9.94 here: neither total nor mean-flow KE.
+- Isca's own mean-flow KE differs by 8 % between consecutive 1,800-d windows (8.09 for runs 141–150, 7.43 for 151–160): an internal-variability scale.
+- **NEW FINDING: dinosaur's eddy KE is ~3–4× too LOW.**
+  - Eddy KE: Isca 11.5 vs dinosaur 3.4–3.5, with the hybrid core and every energy-return option.
+  - Total KE: 18.9 vs 14.0 (−26 %). Mean-flow KE: 7.4 vs 10.5 (+41 %).
+  - At 1 bar the transient EKE is 18.2 vs 4.8, low at every latitude (×2–7) and every zonal-wavenumber band. The biggest gap is at m = 31–60 (×6) and 16–30 (×4); the zonal-mean transients (m = 0) are ×2.5.
+  - The deficit is ROTATIONAL: 15.0 vs 4.7. The divergent fraction is the same in both codes (18–19 %), so it is NOT a gravity-wave / divergence-damping effect.
+  - The eddy heat transport peak is less affected: 3.08 PW at 37° (Isca, every-step v·T) vs 2.46 PW at 44° (dino hybrid+A), −20 %.
+- This was hidden before because only the KE of the mean flow (or the mismatched 90-d number) was ever compared.
+- Candidate causes (untested): the per-field high-wavenumber filter damps vorticity at all n (∇⁴; e-folding ~6 d at n ≈ 45), while Isca's exponential cutoff leaves n ≤ 60 undamped; and the different time schemes (IMEX-RK vs leapfrog/Robert). Note filter_sensitivity.md moved KE by only −15…+24 %, so the filter alone may not explain a ×3–4 difference.
