@@ -116,7 +116,14 @@ Isca drag_full continued from res0150 for runs 151–160 (days 27,000–28,800) 
   - Eddy KE: Isca 11.5 vs dinosaur 3.4–3.5, with the hybrid core and every energy-return option.
   - Total KE: 18.9 vs 14.0 (−26 %). Mean-flow KE: 7.4 vs 10.5 (+41 %).
   - At 1 bar the transient EKE is 18.2 vs 4.8, low at every latitude (×2–7) and every zonal-wavenumber band. The biggest gap is at m = 31–60 (×6) and 16–30 (×4); the zonal-mean transients (m = 0) are ×2.5.
-  - The deficit is ROTATIONAL: 15.0 vs 4.7. The divergent fraction is the same in both codes (18–19 %), so it is NOT a gravity-wave / divergence-damping effect.
+  - Most of the deficit is in the ROTATIONAL eddies (Isca 15.0 vs dinosaur ~4.7 J/kg, via a u,v → ζ,δ round trip). That rules out missing gravity waves only. It does NOT rule out the divergence part of the high-wavenumber filter weakening the balanced eddies (via the ageostrophic/ω circulation). The dinosaur round trip misses its total by 16 % (Isca 1 %), so the divergent fractions are not quoted.
   - The eddy heat transport peak is less affected: 3.08 PW at 37° (Isca, every-step v·T) vs 2.46 PW at 44° (dino hybrid+A), −20 %.
 - This was hidden before because only the KE of the mean flow (or the mismatched 90-d number) was ever compared.
-- Candidate causes (untested): the per-field high-wavenumber filter damps vorticity at all n (∇⁴; e-folding ~6 d at n ≈ 45), while Isca's exponential cutoff leaves n ≤ 60 undamped; and the different time schemes (IMEX-RK vs leapfrog/Robert). Note filter_sensitivity.md moved KE by only −15…+24 %, so the filter alone may not explain a ×3–4 difference.
+- Further checks (CPU):
+  - Isca eddy v'T' from 10-d snapshots = every-step vcomp_temp (0.10 K m/s at 37°, level mean), so the vT method is validated too.
+  - Transient T'² (level and global mean): Isca 0.03 vs dino 0.01 K² (×3, consistent with the EKE deficit). Eddy vT is less affected (level-mean peak 0.10 vs 0.06 K m/s; mass-weighted transport 3.08 vs 2.46 PW).
+- Candidate causes (all untested hypotheses; physical interpretation needs Stephen's sign-off):
+  1. **Missing free-atmosphere VERTICAL DIFFUSION.** Isca drag_full runs Young–Read diffusion (vert_turb_driver do_diffusivity, free_atm_diff, rich_prandtl = 1). Isca's saved diff_m, global mean: ~50 m²/s at 0.5 bar, ~570 at 1 bar, ~310 at 2 bar (max ~1,000), i.e. layer-mixing times of ~1 d near 1 bar. Every dinosaur run since the validation has NO vertical diffusion. This is a prime candidate for the +41 % mean-flow KE / strong jets, and possibly for the eddies. It was missing from the like-for-like checklist.
+  2. **The high-wavenumber filter.** The per-field ∇⁴ damps vorticity at every n (e-folding ~6 d at n ≈ 45) and divergence much harder (2 h at the truncation, ~1 d at n ≈ 45). Isca's exponential cutoff leaves n ≤ 60 undamped. The existing 300-d filter tests (edgetest, del_flux 0, last 200 d) show a more scale-selective vorticity damping (del⁸ 3 h) raises EKE from 2.65 to 3.48 (+31 %), so it helps but on its own is not ×3.
+  3. **Time scheme** (IMEX-RK vs leapfrog/Robert).
+

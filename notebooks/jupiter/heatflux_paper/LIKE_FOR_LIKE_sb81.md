@@ -1,5 +1,5 @@
 # Like-for-like checklist (S7): dinosaur vs Isca drag_full, SB81 revalidation + attribution tests (filled 2026-11-19)
-- **Variable definition:** u, v (m/s) on model levels. KE metric = 0.5(ū²+v̄²) of the TIME-MEAN flow (ke_matched.py), because Isca saves only 90-d means. dinosaur snapshot KE is reported separately and NEVER compared with Isca. T = zonal-mean temperature (K). vT peak (compare_sb81_revalidation.py) uses Isca 90-d-mean vcomp_temp minus v̄T̄; dinosaur uses snapshot covariance. These are NOT identical (Isca's misses sub-90-d covariance), so vT is indicative only.
+- **Variable definition:** u, v (m/s) on model levels. KE metrics: (i) total KE = time-mean of 0.5(u²+v²): Isca from ucomp_sq/vcomp_sq (accumulated every step, continuation runs 151–160) or 10-d snapshots, dinosaur from 10-d snapshots. VERIFIED equal for Isca (18.94 = 18.94). (ii) KE of the time-mean flow, 0.5(ū²+v̄²). (iii) eddy KE = (i) − (ii). Always state which one. T = zonal-mean temperature (K). Eddy vT: Isca vcomp_temp is accumulated EVERY step (so it includes all eddies; verified = 10-d snapshot covariance), dinosaur from snapshot covariance. Like for like.
 - **Units:** SI throughout. Each code uses its own cp for heat transport (Isca 12,360, dinosaur 13,000 J/kg/K).
 - **Levels:** the same 40 SB81 sigma levels (uneven_sigma, 3 bar), compared BY INDEX. The sigma-core runs use log-mean/midpoint full-level definitions differing only at level 1 (σ 0.0062 vs 0.0046). The "1 bar" row is the level nearest 1e5 Pa in Isca pfull.
 - **Mask/domain:** global; cos-lat weights on each model's own Gaussian grid. Both are T85 with 128 lats, the same grid. Level mean unweighted by mass (same for both).
@@ -8,5 +8,6 @@
 - **Climatology base:** n/a (free-running equilibrium, no anomalies).
 - **CMIP6 historical vs amip:** n/a (idealised models).
 - **Distributional metrics:** single runs; KE drift over the last 1,000 d is reported per run (equilibration). Run-to-run GPU nondeterminism (~2e-4 vorticity after 20 d) is not quantified as spread; ±1.5 J/kg snapshot-KE fluctuations are the noise scale.
+- **Physics config mismatch (found 2026-11-21): Isca drag_full has free-atmosphere Young–Read VERTICAL DIFFUSION (diff_m ~570 m²/s at 1 bar); dinosaur validated/hybrid runs have NONE.** Every dino–Isca comparison so far carries this difference.
 - **Members:** one run per config (no ensemble). Every claim is single-member.
 - **Regridding vs differencing:** no regridding (identical grid and levels); differences taken directly.
