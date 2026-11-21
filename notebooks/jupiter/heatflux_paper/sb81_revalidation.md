@@ -124,7 +124,7 @@ Isca drag_full continued from res0150 for runs 151–160 (days 27,000–28,800) 
   - Transient T'² (level and global mean): Isca 0.03 vs dino 0.01 K² (×3, consistent with the EKE deficit). Eddy vT is less affected (level-mean peak 0.10 vs 0.06 K m/s; mass-weighted transport 3.08 vs 2.46 PW).
 - Candidate causes (all untested hypotheses; physical interpretation needs Stephen's sign-off):
   1. **Missing free-atmosphere VERTICAL DIFFUSION.** Isca drag_full runs Young–Read diffusion (vert_turb_driver do_diffusivity, free_atm_diff, rich_prandtl = 1). Isca's saved diff_m, global mean: ~50 m²/s at 0.5 bar, ~570 at 1 bar, ~310 at 2 bar (max ~1,000), i.e. layer-mixing times of ~1 d near 1 bar. Every dinosaur run since the validation has NO vertical diffusion. This is a prime candidate for the +41 % mean-flow KE / strong jets, and possibly for the eddies. It was missing from the like-for-like checklist.
-  2. **The high-wavenumber filter.** The per-field ∇⁴ damps vorticity at every n (e-folding ~6 d at n ≈ 45) and divergence much harder (2 h at the truncation, ~1 d at n ≈ 45). Isca's exponential cutoff leaves n ≤ 60 undamped. The existing 300-d filter tests (edgetest, del_flux 0, last 200 d) show a more scale-selective vorticity damping (del⁸ 3 h) raises EKE from 2.65 to 3.48 (+31 %), so it helps but on its own is not ×3.
+  2. **The high-wavenumber filter.** The per-field filter damps vorticity with ∇⁴ (e-folding ~6 d at n ≈ 45) and divergence with ∇² (order 1, corrected 2026-11-21; 2 h at the truncation, ~7 h at n ≈ 45, ~1.5 d at n ≈ 20). Isca's exponential cutoff leaves n ≤ 60 undamped. The existing 300-d filter tests (edgetest, del_flux 0, last 200 d) show a more scale-selective vorticity damping (del⁸ 3 h) raises EKE from 2.65 to 3.48 (+31 %), so it helps but on its own is not ×3.
   3. **Time scheme** (IMEX-RK vs leapfrog/Robert).
 
 
@@ -138,3 +138,14 @@ Isca drag_full continued from res0150 for runs 151–160 (days 27,000–28,800) 
   - u_eq at 1 bar toward −4.0 (MATCH within 2 m/s);
   - the run must stay stable (no NaN; KE drift < 2 %/1,000 d over the last 1,000 d, otherwise report as not equilibrated);
   - diagnostic: dinosaur's own K_m at ~1 bar vs Isca diff_m (~570 m²/s).
+
+## T1 RESULT (finished 10:43 UTC 21 Nov): FAILS all pre-registered criteria
+Last 1,800 d: total KE 17.98, mean-flow 14.24, eddy 3.74 J/kg, u_eq −9.1, jets 9:15.1 37:9.6 61:5.3. Baseline A (KHU): 13.98 / 10.47 / 3.51, −9.0. Isca: 18.94 / 7.43 / 11.51, −4.0.
+- Eddy KE 3.74 (criterion ≥ 5.0): not improved. Mean-flow KE 14.24 (criterion ≤ 9.5): moved the WRONG way (+36 %). u_eq: unchanged.
+- Snapshot KE is noisy and still rising (+1.1 %/1,000 d; 13.5 → 19.0 → 17.2 over the run).
+- This tested vertical MOMENTUM diffusion only, not Isca's heat + momentum Young–Read setup. isca_heights was left at the default (False).
+- The eddy deficit did not respond to momentum vertical diffusion.
+- NO interpretation yet. Code checks are pending (the _unshifted wrapper is first used here; a mixing oracle; dinosaur K_m vs Isca diff_m; the thermal response). The earlier line "as in Isca's vert_turb, no frictional heating is returned for the momentum diffusion" is UNCHECKED and is being checked against Isca's source.
+
+## T2 (director-approved 2026-11-21): hybrid + A, divergence high-wavenumber filter made scale-selective (--div_order 4, i.e. ∇⁸, still 2 h at the truncation); vorticity and temperature parts unchanged; no vertical diffusion
+Branched from the KHU end state, 6,000 d at dt 10. Done-file SB81T2.done. Pre-registered criteria (same as T1): eddy KE IMPROVED if ≥ 5.0, MATCH 9.2–13.8; mean-flow KE IMPROVED if ≤ 9.5, MATCH 6.3–8.5; u_eq MATCH within 2 m/s of −4.0; stable; kill if KE runs away as in Test 3 (check the first 3 chunks).
