@@ -149,3 +149,16 @@ Last 1,800 d: total KE 17.98, mean-flow 14.24, eddy 3.74 J/kg, u_eq −9.1, jets
 
 ## T2 (director-approved 2026-11-21): hybrid + A, divergence high-wavenumber filter made scale-selective (--div_order 4, i.e. ∇⁸, still 2 h at the truncation); vorticity and temperature parts unchanged; no vertical diffusion
 Branched from the KHU end state, 6,000 d at dt 10. Done-file SB81T2.done. Pre-registered criteria (same as T1): eddy KE IMPROVED if ≥ 5.0, MATCH 9.2–13.8; mean-flow KE IMPROVED if ≤ 9.5, MATCH 6.3–8.5; u_eq MATCH within 2 m/s of −4.0; stable; kill if KE runs away as in Test 3 (check the first 3 chunks).
+
+## T1 code checks (CPU, vdiff_checks.py, on the T1 end checkpoint): T1's result is NOT a coding error
+1. The t00 wrapper is EXACT: direct-on-true-state vs through-the-carrier differences are 0 for ζ, δ, T and ln ps. Momentum-only mode leaves T bit-identical.
+2. Mixing oracle passes: column momentum (Σu dσ) is conserved to 1e-6 relative; column KE decreases (99.6 % of columns; the 0.4 % increases are at truncation-noise level, 2 % of the largest decrease).
+3. dinosaur K_m (its own young_read_diffusivity on the T1 end state, snapshot) vs Isca diff_m (time mean):
+   - ~0.1 bar: 0 vs ~0;
+   - ~0.5 bar: 4 vs ~50 m²/s;
+   - ~1 bar: 875 vs ~570 m²/s (mixing at 88 % of points);
+   - ~1.9 bar: 123 vs ~310 m²/s.
+   The same order of magnitude, with a sharper peak near 1 bar in dinosaur. (isca_heights=False was used; the docstring says it only matters at the top interface, where K = 0 here.)
+4. Thermal response: T1 is as close to Isca as A. T_gm RMS 0.43 vs 0.48 K, T_zm RMS below the sponge 0.78 vs 0.81 K, polar top 132/126/119 in both (= Isca). So T1 changed the circulation, not the thermal state.
+- Known remaining config gaps for a T1b (NOT launched): Isca also diffuses HEAT and returns the momentum-diffusion dissipation as heat. Heat diffusion under t00_offset needs a precision fix first (the T increment is formed from two full-magnitude float32 fields).
+- No mechanism is offered for the mean-flow KE rise (needs Stephen's sign-off).
