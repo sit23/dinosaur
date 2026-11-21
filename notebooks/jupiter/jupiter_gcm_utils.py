@@ -1002,7 +1002,20 @@ def run_integration_chunked(
   else:
     raise ValueError(f'unknown filter_type {filter_type!r}')
   if extra_filters:
-    filters = filters + list(extra_filters)
+    if t00_offset:
+      # Extra filters (e.g. vertical diffusion) need the TRUE temperature: run them on
+      # unshifted copies and add only their increments to the carrier, so the carrier's
+      # small l=0 values keep their float32 precision (a filter that leaves T alone adds
+      # exactly zero to T).
+      def _unshifted(f):
+        def g(u, u_next):
+          full = shift_t00(u_next, t00_c)
+          out = f(shift_t00(u, t00_c), full)
+          return jax.tree_util.tree_map(lambda c, o, a: c + (o - a), u_next, out, full)
+        return g
+      filters = filters + [_unshifted(f) for f in extra_filters]
+    else:
+      filters = filters + list(extra_filters)
   step_fn = dinosaur.time_integration.step_with_filters(step_fn, filters)
   advance_chunk = jax.jit(
       dinosaur.time_integration.trajectory_from_step(

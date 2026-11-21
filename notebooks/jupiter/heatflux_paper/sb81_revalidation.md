@@ -127,3 +127,14 @@ Isca drag_full continued from res0150 for runs 151–160 (days 27,000–28,800) 
   2. **The high-wavenumber filter.** The per-field ∇⁴ damps vorticity at every n (e-folding ~6 d at n ≈ 45) and divergence much harder (2 h at the truncation, ~1 d at n ≈ 45). Isca's exponential cutoff leaves n ≤ 60 undamped. The existing 300-d filter tests (edgetest, del_flux 0, last 200 d) show a more scale-selective vorticity damping (del⁸ 3 h) raises EKE from 2.65 to 3.48 (+31 %), so it helps but on its own is not ×3.
   3. **Time scheme** (IMEX-RK vs leapfrog/Robert).
 
+
+## T1 (director-approved 2026-11-21): hybrid + A + Isca-matched Young–Read vertical MOMENTUM diffusion (--vdiff --vdiff_mode momentum, rich_prandtl = 1)
+- Code fix first (jupiter_gcm_utils.run_integration_chunked): with --t00_offset, extra filters (vertical diffusion) used to see the OFFSET carrier temperature, giving a wrong Richardson number and K. They now run on unshifted copies and only their increments are added to the carrier. No earlier run combined vdiff with t00_offset, so no past result is affected.
+- Momentum only first, because dinosaur's vertical HEAT diffusion was unstable at the pole row before (jet_discrepancy.md). Isca diffuses both; heat is a later step if T1 is stable. As in Isca's vert_turb, no frictional heating is returned for the momentum diffusion.
+- Branched from the hybrid + A (KHU) end state, 6,000 d at dt 10. Done-file SB81T1.done.
+- Pre-registered criteria, last 1,800 d, Isca continuation values (ke_averaging_check.py metrics):
+  - eddy KE (total snapshot KE − mean-flow KE) toward 11.5 J/kg: IMPROVED if ≥ 5.0 (from 3.5), MATCH if within ±20 % (9.2–13.8);
+  - mean-flow KE toward 7.4: IMPROVED if ≤ 9.5 (from 10.5), MATCH if within ±15 % (6.3–8.5);
+  - u_eq at 1 bar toward −4.0 (MATCH within 2 m/s);
+  - the run must stay stable (no NaN; KE drift < 2 %/1,000 d over the last 1,000 d, otherwise report as not equilibrated);
+  - diagnostic: dinosaur's own K_m at ~1 bar vs Isca diff_m (~570 m²/s).
