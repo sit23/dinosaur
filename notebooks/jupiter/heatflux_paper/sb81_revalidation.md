@@ -130,7 +130,7 @@ Isca drag_full continued from res0150 for runs 151–160 (days 27,000–28,800) 
 
 ## T1 (director-approved 2026-11-21): hybrid + A + Isca-matched Young–Read vertical MOMENTUM diffusion (--vdiff --vdiff_mode momentum, rich_prandtl = 1)
 - Code fix first (jupiter_gcm_utils.run_integration_chunked): with --t00_offset, extra filters (vertical diffusion) used to see the OFFSET carrier temperature, giving a wrong Richardson number and K. They now run on unshifted copies and only their increments are added to the carrier. No earlier run combined vdiff with t00_offset, so no past result is affected.
-- Momentum only first, because dinosaur's vertical HEAT diffusion was unstable at the pole row before (jet_discrepancy.md). Isca diffuses both; heat is a later step if T1 is stable. As in Isca's vert_turb, no frictional heating is returned for the momentum diffusion.
+- Momentum only first, because dinosaur's vertical HEAT diffusion was unstable at the pole row before (jet_discrepancy.md). Isca diffuses both; heat is a later step if T1 is stable. CORRECTED 2026-11-21: Isca DOES return the momentum-diffusion dissipation as local heat (vert_diff do_conserve_energy, hard-coded .true. in idealized_moist_phys's vert_diff_init call; dissipative_heat = −(u+½dt·du)du/cp…). dinosaur's vertical_diffusion does NOT, so T1 had a KE→heat leak that Isca doesn't have: another energy mismatch.
 - Branched from the hybrid + A (KHU) end state, 6,000 d at dt 10. Done-file SB81T1.done.
 - Pre-registered criteria, last 1,800 d, Isca continuation values (ke_averaging_check.py metrics):
   - eddy KE (total snapshot KE − mean-flow KE) toward 11.5 J/kg: IMPROVED if ≥ 5.0 (from 3.5), MATCH if within ±20 % (9.2–13.8);
@@ -145,7 +145,7 @@ Last 1,800 d: total KE 17.98, mean-flow 14.24, eddy 3.74 J/kg, u_eq −9.1, jets
 - Snapshot KE is noisy and still rising (+1.1 %/1,000 d; 13.5 → 19.0 → 17.2 over the run).
 - This tested vertical MOMENTUM diffusion only, not Isca's heat + momentum Young–Read setup. isca_heights was left at the default (False).
 - The eddy deficit did not respond to momentum vertical diffusion.
-- NO interpretation yet. Code checks are pending (the _unshifted wrapper is first used here; a mixing oracle; dinosaur K_m vs Isca diff_m; the thermal response). The earlier line "as in Isca's vert_turb, no frictional heating is returned for the momentum diffusion" is UNCHECKED and is being checked against Isca's source.
+- NO interpretation yet. Code checks are pending (the _unshifted wrapper is first used here; a mixing oracle; dinosaur K_m vs Isca diff_m; the thermal response). Checked: that line was WRONG (Isca returns the heat; see the T1 section above).
 
 ## T2 (director-approved 2026-11-21): hybrid + A, divergence high-wavenumber filter made scale-selective (--div_order 4, i.e. ∇⁸, still 2 h at the truncation); vorticity and temperature parts unchanged; no vertical diffusion
 Branched from the KHU end state, 6,000 d at dt 10. Done-file SB81T2.done. Pre-registered criteria (same as T1): eddy KE IMPROVED if ≥ 5.0, MATCH 9.2–13.8; mean-flow KE IMPROVED if ≤ 9.5, MATCH 6.3–8.5; u_eq MATCH within 2 m/s of −4.0; stable; kill if KE runs away as in Test 3 (check the first 3 chunks).
