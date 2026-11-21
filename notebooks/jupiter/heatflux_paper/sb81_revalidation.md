@@ -162,3 +162,9 @@ Branched from the KHU end state, 6,000 d at dt 10. Done-file SB81T2.done. Pre-re
 4. Thermal response: T1 is as close to Isca as A. T_gm RMS 0.43 vs 0.48 K, T_zm RMS below the sponge 0.78 vs 0.81 K, polar top 132/126/119 in both (= Isca). So T1 changed the circulation, not the thermal state.
 - Known remaining config gaps for a T1b (NOT launched): Isca also diffuses HEAT and returns the momentum-diffusion dissipation as heat. Heat diffusion under t00_offset needs a precision fix first (the T increment is formed from two full-magnitude float32 fields).
 - No mechanism is offered for the mean-flow KE rise (needs Stephen's sign-off).
+
+## T2 RESULT (finished 14:07 UTC 21 Nov): FAILS the pre-registered criteria
+Last 1,800 d: total 14.54 / mean-flow 11.46 / eddy 3.08 J/kg, u_eq −11.5, jets 15:8.3 37:8.7 61:4.7. Thermal: T_gm RMS 0.40 K, T_zm RMS below the sponge 0.71 K, polar top 132/126/119 (= Isca).
+- Eddy KE 3.08 (≥ 5.0 needed): slightly LOWER than A (3.51). Mean-flow KE 11.46 (≤ 9.5 needed): not improved. u_eq worse (−11.5).
+- Not equilibrated: snapshot KE jumped 14 → 17 J/kg in the first 10 d after the switch, then decayed (−2.7 %/1,000 d over the last 1,000 d). No runaway (the guard never fired; max |u| ≤ 41 m/s).
+- Summary of T1 + T2: neither momentum vertical diffusion nor a scale-selective divergence high-wavenumber filter raises dinosaur's eddy KE. The deficit (×0.3) is robust to both. Untested: the vorticity part of the high-wavenumber filter (edgetest: del⁸ +31 % EKE), heat vertical diffusion with dissipative heating (the full Isca vdiff, which needs a t00-precision fix first), and the time scheme. No mechanism offered (needs Stephen's sign-off).
