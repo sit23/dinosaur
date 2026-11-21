@@ -45,7 +45,7 @@ clean(ax); ax.legend(frameon=False, fontsize=8); fig.tight_layout(); fig.savefig
 
 doc = Document(); doc.styles['Normal'].font.name = 'Calibri'; doc.styles['Normal'].font.size = Pt(10.5)
 doc.add_heading('Kinetic-energy check: averaging order, and an eddy-KE deficit in dinosaur', 1)
-doc.add_paragraph('worker-greyrad, 21 Nov 2026. Branch greyrad-sb81 (local), heatflux_paper/sb81_revalidation.md (c2e9cd8). Every KE number below says how it was averaged.')
+doc.add_paragraph('worker-greyrad, 21 Nov 2026 (updated with T1/T2 results and two corrections). Branch greyrad-sb81 (local), heatflux_paper/sb81_revalidation.md (c2e9cd8). Every KE number below says how it was averaged.')
 doc.add_heading('Summary', 2)
 doc.add_paragraph(
  'I continued Isca drag_full from its run-150 restart for 1,800 days (runs 151–160), with the same executable and an identical namelist. It now also saves u² and v² accumulated every timestep, and a 10-day instantaneous snapshot file. '
@@ -67,15 +67,30 @@ doc.add_picture('heatflux_paper/fig_eke_m.png', width=Cm(16))
 doc.add_paragraph('Figure 3. The same by zonal wavenumber. dinosaur is low in every band, most of all at m = 16–60 (×4–6). The deficit is mostly in the rotational (balanced) eddies. The transient temperature variance is also ~3× lower, and the eddy heat transport is 20 % lower (2.46 vs 3.08 PW).')
 doc.add_heading('Candidate causes (hypotheses, untested)', 2)
 for c in ['Missing vertical diffusion: Isca has strong free-atmosphere Young–Read mixing (do_diffusivity, free_atm_diff, rich_prandtl = 1); dinosaur has none. It is the prime candidate for the too-strong mean jets, and possibly affects the eddies too.',
-          'The high-wavenumber filter: dinosaur damps vorticity (∇⁴, ~6-day e-folding at n ≈ 45) and especially divergence (~1 day at n ≈ 45) at all scales, whereas Isca leaves n ≤ 60 undamped. An existing 300-day test with a more scale-selective vorticity filter raised EKE by 31 %, so it helps but alone is not ×3.',
+          'The high-wavenumber filter: dinosaur damps vorticity with ∇⁴ (~6-day e-folding at n ≈ 45) and divergence with ∇² (corrected: 2 h at the truncation, ~7 h at n ≈ 45, ~1.5 days at n ≈ 20), whereas Isca leaves n ≤ 60 undamped. An existing 300-day test with a more scale-selective vorticity filter raised eddy KE by 31 %.',
           'Time scheme: dinosaur IMEX Runge–Kutta vs Isca leapfrog + Robert filter.']:
     doc.add_paragraph(c, style='List Bullet')
-doc.add_heading('Proposed next tests (~3 GPU-h each, from the hybrid + A end state; criteria set beforehand: eddy KE towards 11.5, mean-flow KE towards 7.4 J/kg)', 2)
-for c in ['T1: add Isca-matched vertical diffusion (--vdiff, already in the code; heat vertical diffusion had an instability before, so I would start with momentum only and check stability).',
-          'T2: weaker, more scale-selective high-wavenumber filter (divergence first, then vorticity), watching for the eddy runaway seen with Isca\'s filter.',
-          'Possibly T1 + T2 together. Nothing launched until you choose.']:
+doc.add_heading('Tests run since (approved by research-director; criteria set beforehand)', 2)
+t2 = doc.add_table(rows=1, cols=5); t2.style = 'Light Grid Accent 1'
+for c, h in zip(t2.rows[0].cells, ['Run (last 1,800 d)', 'Total KE', 'Mean-flow KE', 'Eddy KE', 'u_eq 1 bar']): c.text = h
+for r in [('Isca', '18.94', '7.43', '11.51', '−4.0'), ('A (baseline)', '13.98', '10.47', '3.51', '−9.0'),
+          ('T1: A + vertical MOMENTUM diffusion (Young–Read)', '17.98', '14.24', '3.74', '−9.1'),
+          ('T2: A + scale-selective divergence filter (∇⁸)', '14.54', '11.46', '3.08', '−11.5')]:
+    cells = t2.add_row().cells
+    for c, v in zip(cells, r): c.text = v
+for c in ['Both FAIL (targets: eddy KE ≥ 5.0, mean-flow KE ≤ 9.5). Eddy KE does not respond to either change; T1 even raises the mean-flow KE. Temperatures stay as close to Isca as before (≤ 0.8 K RMS), with the polar top unchanged.',
+          'T1 is not a coding error: the vertical-diffusion code conserves column momentum, removes KE, and its diffusivity is the same order as Isca\'s (875 vs 570 m²/s at 1 bar). But it only tested MOMENTUM diffusion.',
+          'Correction 1: Isca DOES turn the KE removed by vertical momentum diffusion back into heat (vert_diff do_conserve_energy, hard-coded on), and also diffuses heat. dinosaur\'s vertical diffusion does neither in T1, so T1 was not a full match to Isca.',
+          'Correction 2: dinosaur\'s divergence high-wavenumber filter is ∇² (not ∇⁴ as I wrote before).',
+          'T2 had not fully settled (KE still decaying 2.7 % per 1,000 d after an early jump).']:
+    doc.add_paragraph(c, style='List Bullet')
+doc.add_heading('Remaining candidates (untested hypotheses)', 2)
+for c in ['The vorticity part of the high-wavenumber filter (the only filter change that has raised eddy KE so far, +31 % in a short test).',
+          'Full Isca vertical diffusion: heat + momentum, with the dissipation returned as heat. Needs a float32-precision fix in dinosaur first.',
+          'The time scheme (IMEX Runge–Kutta vs leapfrog + Robert filter): could be tested on a simpler case (Held–Suarez) where both codes can be compared cheaply.']:
     doc.add_paragraph(c, style='List Bullet')
 doc.add_heading('Decisions for you', 2)
-for c in ['Run T1 and T2 (≈6 GPU-h)? Either, both, or something else?', 'Keep the sweep and the paper\'s polar-EKE/vortex claims on hold until the eddy KE matches better? (I recommend yes.)']:
+for c in ['Which candidate next: the vorticity high-wavenumber filter (~3 GPU-h), full Isca vertical diffusion (~1 day of code + ~4 GPU-h), or a cheap Held–Suarez eddy-KE comparison between the two codes to isolate the dycore/time scheme?',
+          'Keep the sweep and the polar-EKE/vortex claims on hold until eddy KE is much closer to Isca? (I recommend yes.)']:
     doc.add_paragraph(c, style='List Number')
 doc.save('heatflux_paper/ke_check_review.docx'); print('ok')
