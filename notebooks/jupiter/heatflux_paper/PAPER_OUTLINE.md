@@ -62,3 +62,10 @@ material could split into GMD.
 - Our runs use a global-mean internal flux of 5.7 W/m² (the Isca reference value; Voyager-era estimates are ~5.4, from memory and not checked). Li et al. (2018, Nat. Comms 9, 3709; Cassini multi-instrument) found 7.485 W/m², with Bond albedo 0.503.
 - Planned: one run at 7.5 W/m² (del_flux 0, then possibly the del_flux end-members), in the final sweep config. Compare the observables (jets, polar-cap EKE, polar vortices, AHT) with 5.7. That shows how much the conclusions depend on the flux MAGNITUDE vs its latitudinal STRUCTURE.
 - Waiting on: the paper PDF (requested) and the final config (sweep held).
+
+## METHODS / MODEL-VALIDATION SECTION STRUCTURE (Stephen D52, 2026-11-23). Headings only; D51: no wording or numbers until the checks are further along
+1. Dynamical core and numerics (dinosaur: spectral, IMEX-RK, float32 + t00 offset; hybrid SB81 vertical core; high-wavenumber filter; option-A energy return; sponge and bottom drag local heating).
+2. Step 1, dry dynamics: Lian & Showman (2008) Newtonian relaxation vs Isca. Summer 2026 mean-flow comparison, plus the like-for-like eddy-KE recheck (ls_recheck/, pre-registered). If needed, Held–Suarez KE.
+3. Step 2, radiative–convective columns: dinosaur single-column grey radiation + dry convection vs Isca columns (column_model_results_log).
+4. Step 3, full 3D grey-radiation small-Jupiter vs Isca drag_full: thermal structure, polar top (hybrid core), mean flow, and eddy KE with consistent averaging (time-mean of u² vs KE of the time-mean flow).
+5. Known differences and sensitivities (high-wavenumber filter, vertical diffusion, energy fixers) and how they bound the paper's claims.
