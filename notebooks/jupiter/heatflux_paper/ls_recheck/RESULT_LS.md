@@ -25,3 +25,4 @@ Window: last 500 d of 1,500-d runs from rest. KE in J/kg: "lvl" = unweighted lev
 - **Suggested next (NOT launched, needs approval):**
   - (a) Extend the L&S runs (Isca ~7.5 h, dino ~3 h each) to check the ratios hold nearer equilibrium.
   - (b) Grey-radiation hybrid + A with the D3-type all-field ∇⁸ filter (6,000 d from the KHU end state, ~3 GPU-h), scored against GR-13 (Isca eddy 11.5 J/kg).
+- **Note (found 2026-11-23): t00_offset was INACTIVE during days 0–1,500.** The runs started with T = reference, so the per-level offset C = 0 ("C 0.00..0.00" in the logs). It becomes active in the extension, which resumes with C = −520…391. Checked: global-mean T(p) over days 1,000–1,500 matches Isca to 0.06 K RMS (D1, D2, D3), and it evolves normally (not frozen). The L&S Newtonian relaxation pins the global mean, so the float32 deadband did not affect this comparison.
