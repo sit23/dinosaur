@@ -1,0 +1,17 @@
+# Like-for-like checklist (S7): L&S mode B T85 recheck, dinosaur D1–D3 vs Isca (filled 2026-11-23, before results)
+- **Variable definitions:** u, v, T on model levels. Total KE = time-mean of 0.5(u²+v²): Isca from ucomp_sq/vcomp_sq (accumulated every step) AND from its own 5-d instantaneous file (method oracle); dinosaur from 5-d instantaneous snapshots. Mean-flow KE = 0.5(ū²+v̄²) of the window time means. Eddy KE = difference. Eddy momentum flux [u'v'] from Isca's every-step ucomp_vcomp minus ūv̄ (and from its snapshots), and from dino snapshots.
+- **Units:** SI. Both use the same Jupiter constants (R 71,492 km, Ω 1.7585e-4, g 22.88, κ 0.29, R_d 3,770, p_s 25 bar).
+- **Levels:** identical 60 sigma boundaries (dino reads Isca's own bk). Full levels: SB81 (Isca formula) in D1/D3; midpoints in D2 (sigma core). Compared by index. Report both the unweighted level mean (GR-12 style) and the mass-weighted (dσ·ps) mean.
+- **Mask/domain:** global; cos-lat weights on the same T85 Gaussian grid (128 × 256).
+- **Period:** days 1,000–1,500 of runs from rest (both from scratch, the same mode B forcing and the same initial state class: isothermal/reference at rest). Equilibration is checked as the KE trend over the last 500 d.
+- **Sampling:** Isca every-step averages + 5-d snapshots; dino 5-d snapshots (101 samples in the window). Average first, then square, for mean-flow KE.
+- **Climatology base / anomalies:** eddies = deviation from the 500-d window time mean (transient + stationary within the zonal deviation). The transient EKE is also reported.
+- **CMIP6 historical/amip:** n/a.
+- **Distributional / members:** single run per config. Report the KE time series spread (std of 50-d means) as the noise scale.
+- **Regridding:** none (same grid). Differences taken directly.
+- **Known config differences (stated):**
+  - time scheme (Isca leapfrog + Robert, dt 300 s; dino IMEX-RK SIL3, dt 300 s);
+  - high-wavenumber filter (Isca ∇⁸ resolution_dependent at 2.4 h on vor, div, T; dino D1/D2 per-field (div ∇² 2 h, vor ∇⁴ 12 h, T ∇⁴ 24 h); D3 matched ∇⁸ with τ = 2.19 h at dino's padding normalisation);
+  - energy fixer (Isca uniform do_energy_correction; dino option A uniform return of the high-wavenumber-filter KE loss only);
+  - float32 (dino, t00_offset) vs float64 (Isca).
+  - Isca was rebuilt from commit 63e2f3b + the stored hs_forcing diff (identical source to the summer runs); only the mkmf template/link libraries differ.
