@@ -13,11 +13,11 @@ NAME = f'hs_recheck_t42_{V}'
 OUT = os.path.join(os.environ.get('DINO_RUNS_DIR', os.path.join(HERE, 'runs')), NAME)
 def main():
   vertical = jgu.SB81SigmaCoordinates(BK)
-  coords = dinosaur.coordinate_systems.CoordinateSystem(
-      horizontal=dinosaur.spherical_harmonic.Grid.construct(max_wavenumber=42, gaussian_nodes=32), vertical=vertical)
   physics_specs = dinosaur.primitive_equations.PrimitiveEquationsSpecs.from_si(   # EARTH constants (Isca constants_mod)
       radius_si=6371e3 * units.m, angular_velocity_si=7.2921150e-5 / units.s, gravity_acceleration_si=9.80 * units.m / units.s**2,
       ideal_gas_constant_si=287.04 * units.J / units.kg / units.degK, kappa_si=(2 / 7) * units.dimensionless)
+  coords = dinosaur.coordinate_systems.CoordinateSystem(
+      horizontal=dinosaur.spherical_harmonic.Grid.construct(max_wavenumber=42, gaussian_nodes=32, radius=physics_specs.radius), vertical=vertical)
   state, ref_temps, orography = jgu.initial_state(coords, physics_specs, p0=P0)
   equations = jgu.build_model_equations('held_suarez', coords, physics_specs, ref_temps, orography, P0)
   hc = dinosaur.coordinate_systems.CoordinateSystem(horizontal=coords.horizontal,
