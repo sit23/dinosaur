@@ -11,7 +11,7 @@ def red(f, lat, lev):  # f [level, lat] -> (lvl, mass)
 def ke3(u, v, lat):  # u, v: arrays [time, level, lat, lon]
     tot = (0.5 * (u**2 + v**2)).mean((0, 3)); ub, vb = u.mean(0), v.mean(0); mn = (0.5 * (ub**2 + vb**2)).mean(-1)
     return red(tot, lat, None), red(mn, lat, None)
-m = xr.open_mfdataset(sorted(glob.glob(I + '/run00[2-3]*/atmos_10day.nc'))[-10:], combine='by_coords', decode_times=False)
+m = xr.open_mfdataset(sorted(glob.glob(I + '/run*/atmos_10day.nc'))[-10:], combine='by_coords', decode_times=False)
 s_all = xr.open_mfdataset(sorted(glob.glob(I + '/run*/atmos_5day_inst.nc')), combine='by_coords', decode_times=False)
 t = s_all.time.values; t0 = t.min()
 s = s_all.sel(time=s_all.time[t > t.max() - 500])
@@ -35,7 +35,8 @@ k_eq = int(np.argmin(np.abs(lat)))
 uz = m.ucomp.mean(['time', 'lon']).values; ul = np.abs(uz).max()
 print(f'ISCA max |[ū]| {ul:.1f} m/s')
 res = {'Isca': (tot_sq, mn_90)}
-for v in ['D1', 'D3', 'D2']:
+import sys
+for v in (sys.argv[1:] or ['D1', 'D3', 'D2']):
     ds = xr.open_mfdataset(sorted(glob.glob(f'{S}/ls_recheck_modeB_t85_{v}/*_chunk_*.nc')), combine='by_coords')
     tt = ds.time.values.astype(float); ds = ds.sel(time=ds.time[tt > tt.max() - 500])
     u = ds.u.transpose('time', 'level', 'lat', 'lon').compute().values; vv = ds.v.transpose('time', 'level', 'lat', 'lon').compute().values

@@ -26,3 +26,19 @@ Window: last 500 d of 1,500-d runs from rest. KE in J/kg: "lvl" = unweighted lev
   - (a) Extend the L&S runs (Isca ~7.5 h, dino ~3 h each) to check the ratios hold nearer equilibrium.
   - (b) Grey-radiation hybrid + A with the D3-type all-field ∇⁸ filter (6,000 d from the KHU end state, ~3 GPU-h), scored against GR-13 (Isca eddy 11.5 J/kg).
 - **Note (found 2026-11-23): t00_offset was INACTIVE during days 0–1,500.** The runs started with T = reference, so the per-level offset C = 0 ("C 0.00..0.00" in the logs). It becomes active in the extension, which resumes with C = −520…391. Checked: global-mean T(p) over days 1,000–1,500 matches Isca to 0.06 K RMS (D1, D2, D3), and it evolves normally (not frozen). The L&S Newtonian relaxation pins the global mean, so the float32 deadband did not affect this comparison.
+
+## EXTENSION to 2,500 d (2026-11-24): the EDDY result does NOT hold; the MEAN-FLOW result does
+Window days 2,000–2,500 (D2 not extended). Isca oracle: 1.000.
+
+| run | total KE (lvl/mass) | mean-flow KE | eddy KE | eddy / Isca (lvl/mass) | mean-flow / Isca (lvl/mass) | trend %/500 d |
+|---|---|---|---|---|---|---|
+| Isca | 214.97 / 89.00 | 212.82 / 88.36 | 2.15 / 0.64 | — | — | +8.7 |
+| D1 paper high-wavenumber filter | 170.89 / 53.83 | 169.26 / 53.30 | 1.63 / 0.53 | 0.76 / 0.82 | 0.80 / **0.60** | +3.1 |
+| D3 Isca-matched ∇⁸ | 222.21 / 89.17 | 220.80 / 88.69 | 1.41 / 0.48 | 0.66 / 0.76 | 1.04 / **1.00** | +9.7 |
+
+- Eddy-KE ratios vs Isca now: D1 0.76/0.82, D3 0.66/0.76.
+  - Half-window ratios swing widely (D1 0.67 → 0.28; D3 0.78 → 0.51), and the zonal-deviation KE gives D1 0.86, D3 0.64.
+  - The eddy KE is only ~1 % of total KE in L&S mode B at T85, and its sampling variability between 250-d windows is a factor of ~2.
+  - **So the 1,000–1,500-d verdicts (D1 DEFICIT, D3 MATCH) are NOT robust. L&S mode B T85 cannot discriminate the filters by eddy KE.**
+- ROBUST: the high-wavenumber filter controls the deep (mass-weighted) MEAN flow. D3 = Isca (1.00 in both windows); the paper filter gives 0.70 → 0.60 and is drifting further from Isca. D1's max |[ū]| is 146 vs Isca 125 m/s, so its jets are stronger locally but the deep flow is weaker.
+- Per D52 ("if L&S goes badly, also compare KE in basic Held–Suarez"): proposing a pre-registered Held–Suarez comparison, where the eddies are a large fraction of KE (~50 %) and well sampled.
