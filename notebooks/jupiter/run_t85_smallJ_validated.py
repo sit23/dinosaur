@@ -58,6 +58,8 @@ ap.add_argument('--t00_offset', action='store_true', help='store T l=0 relative 
 ap.add_argument('--vor_tau_h', type=float, default=None, help='vorticity filter e-folding time (h) at the truncation; default 12 h (per-field filters only)')
 ap.add_argument('--div_order', type=int, default=None, help='divergence high-wavenumber-filter order (1 = del^2 default, 2 = del^4, 4 = del^8)')
 ap.add_argument('--div_tau_h', type=float, default=None, help='divergence high-wavenumber-filter e-folding time (h) at the truncation; default 2 h')
+ap.add_argument('--temp_order', type=int, default=None, help='temperature high-wavenumber-filter order (default 2 = del^4)')
+ap.add_argument('--temp_tau_h', type=float, default=None, help='temperature high-wavenumber-filter e-folding time (h) at the truncation; default 24 h')
 ap.add_argument('--vor_order', type=int, default=None, help='vorticity filter order (2 = del^4 default, 4 = del^8)')
 ap.add_argument('--edge_n0', type=int, default=None, help='keheat only: extra cutoff damping of vor/div for n > edge_n0 (KE returned as heat)')
 ap.add_argument('--edge_tau_h', type=float, default=1.0, help='e-folding time (h) of the edge cutoff at the last retained n')
@@ -194,7 +196,7 @@ def main():
       total_time=total * units.day, resume=True,
       **(dict(filter_type='exponential', filter_tau=physics_specs.nondimensionalize(7200 * units.s),
               filter_order=2, filter_cutoff=60 / 85) if A.isca_filter else dict(filter_type='per_field_diffusion_keheat' if A.keheat else 'per_field_diffusion',
-                   **({'vor_tau': A.vor_tau_h * units.hour} if A.vor_tau_h else {}), **({'vor_order': A.vor_order} if A.vor_order else {}), **({'div_order': A.div_order} if A.div_order else {}), **({'div_tau': A.div_tau_h * units.hour} if A.div_tau_h else {}),
+                   **({'vor_tau': A.vor_tau_h * units.hour} if A.vor_tau_h else {}), **({'vor_order': A.vor_order} if A.vor_order else {}), **({'div_order': A.div_order} if A.div_order else {}), **({'div_tau': A.div_tau_h * units.hour} if A.div_tau_h else {}), **({'temp_order': A.temp_order} if A.temp_order else {}), **({'temp_tau': A.temp_tau_h * units.hour} if A.temp_tau_h else {}),
                    **({'edge_n0': A.edge_n0, 'edge_tau': A.edge_tau_h * units.hour} if A.edge_n0 else {}))),
       extra_filters=extra, t00_offset=A.t00_offset,
       **({'ke_return': 'uniform'} if A.keheat_uniform else {}))

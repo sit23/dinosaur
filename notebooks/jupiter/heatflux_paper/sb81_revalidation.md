@@ -168,3 +168,14 @@ Last 1,800 d: total 14.54 / mean-flow 11.46 / eddy 3.08 J/kg, u_eq −11.5, jets
 - Eddy KE 3.08 (≥ 5.0 needed): slightly LOWER than A (3.51). Mean-flow KE 11.46 (≤ 9.5 needed): not improved. u_eq worse (−11.5).
 - Not equilibrated: snapshot KE jumped 14 → 17 J/kg in the first 10 d after the switch, then decayed (−2.7 %/1,000 d over the last 1,000 d). No runaway (the guard never fired; max |u| ≤ 41 m/s).
 - Summary of T1 + T2: neither momentum vertical diffusion nor a scale-selective divergence high-wavenumber filter raises dinosaur's eddy KE. The deficit (×0.3) is robust to both. Untested: the vorticity part of the high-wavenumber filter (edgetest: del⁸ +31 % EKE), heat vertical diffusion with dissipative heating (the full Isca vdiff, which needs a t00-precision fix first), and the time scheme. No mechanism offered (needs Stephen's sign-off).
+
+## T4 (director-approved 2026-11-24): grey radiation, hybrid + A, all-field ∇⁸ high-wavenumber filter
+- Motivation: HS T42 (RESULT_HS.md, GR-18): the all-field ∇⁸ filter reproduces Isca's eddy/mean KE; the paper per-field filter gives eddy 0.78×.
+- Filter: vorticity, divergence and temperature all ∇⁸ (order 4) with τ = 2.19 h at the truncation (= Isca's default resolution_dependent coeff 1/2.4 h at n = 85, rescaled to dino's n = 86 normalisation). NB Isca drag_full itself uses an exponential cutoff (n > 60), which blew up in dino (Test 3). So this is "the standard scale-selective ∇⁸", not drag_full's own filter.
+- Branched from the KHU (hybrid + A) end state, 6,000 d at dt 10. Done-file SB81T4.done. Stability watch: KE runaway guard (kill if snapshot KE > 40 J/kg), pole-row EKE and n = 82–85 energy share on the first chunks.
+- Pre-registered criteria vs the Isca drag_full continuation (GR-12 definitions; last 1,800 d):
+  - eddy KE (Isca 11.51 J/kg lvl): MATCH within ±25 % (8.6–14.4), IMPROVED if ≥ 5.0 (A: 3.51);
+  - mass-weighted mean-flow KE: MATCH within ±25 % of Isca's (computed with the same script);
+  - u_eq at 1 bar within 2 m/s of −4.0;
+  - equilibration trend over the last 1,000 d reported (flag > 2 %/1,000 d);
+  - thermal state not degraded (T_zm RMS below the sponge ≤ 1.0 K).
