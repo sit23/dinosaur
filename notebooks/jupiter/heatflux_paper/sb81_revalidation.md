@@ -179,3 +179,22 @@ Last 1,800 d: total 14.54 / mean-flow 11.46 / eddy 3.08 J/kg, u_eq −11.5, jets
   - u_eq at 1 bar within 2 m/s of −4.0;
   - equilibration trend over the last 1,000 d reported (flag > 2 %/1,000 d);
   - thermal state not degraded (T_zm RMS below the sponge ≤ 1.0 K).
+
+## T4 RESULT (finished 09:57 UTC 24 Nov; score_T4.py vs the Isca continuation, last 1,800 d)
+| run | total KE (lvl/mass) | mean-flow KE | eddy KE | eddy / Isca | mean-flow / Isca | u_eq 1 bar | T_zm RMS < sponge | trend %/1,000 d |
+|---|---|---|---|---|---|---|---|---|
+| Isca drag_full | 18.94 / 20.69 | 7.43 / 6.36 | 11.51 / 14.33 | — | — | −4.4 | — | — |
+| A (KHU, paper high-wavenumber filter) | 13.98 / 14.66 | 10.47 / 10.48 | 3.51 / 4.18 | 0.31 / 0.29 | 1.41 / 1.65 | −9.0 | 0.81 K | +1.7 |
+| **T4 (all-field ∇⁸)** | 20.04 / 23.43 | 12.04 / 12.99 | **8.00 / 10.44** | **0.70 / 0.73** | **1.62 / 2.04** | **−12.3** | 0.56 K | +0.2 |
+
+Pre-registered verdicts:
+- Eddy KE: IMPROVED (8.00 ≥ 5.0; more than doubled) but not MATCH (needs 8.6–14.4; 0.70×). Half-window eddy KE / Isca's full-window eddy KE = 0.58 and 0.50; half windows absorb slow variability into the mean, so these are biased low and are not a criterion.
+- Mass-weighted mean-flow KE: FAIL (2.04× Isca; worse than A's 1.65×).
+- u_eq: FAIL (−12.3 vs −4.4; worse).
+- Thermal: improved (0.56 K). Equilibrated (+0.2 %/1,000 d). No instability: KE overshot to ~38 J/kg at day ~200 after the switch, then settled; pole-row EKE ≤ 3 J/kg.
+
+Reading (hypotheses, need Stephen's sign-off):
+- The paper high-wavenumber filter explains a large part of the eddy deficit (0.31× → 0.70×), consistent with HS (GR-18).
+- What remains: eddies still ~30 % low, and the MEAN flow is now ~2× too strong.
+- The obvious remaining like-for-like gap is Isca's free-atmosphere Young–Read vertical diffusion: heat + momentum, with K_m ~570 m²/s at 1 bar, and the momentum dissipation returned as heat. dinosaur still lacks it. The momentum-only test (T1) was run with the OLD filter.
+- Proposed T5 (needs approval + code): T4 + full Isca vertical diffusion (heat + momentum + dissipative heating). Needs a float32-precision fix for heat-diffusion increments under t00_offset and a dissipative-heating term (~0.5–1 d code + CPU tests), then ~4 GPU-h.
