@@ -209,3 +209,19 @@ Reading (hypotheses, need Stephen's sign-off):
 
 
 > **CORRECTION 2026-11-25 (review round 1):** every dinosaur eddy heat-transport (vT) peak in this file was computed with cp = 13,000 instead of the runs' 12,360 (Isca κ/R), so it is 5.2 % too high. Multiply by 0.951 (e.g. SB81 2.85 → 2.71, sigma 3.01 → 2.86, hybrid+A 2.46 → 2.34 PW, vs Isca 3.03/3.08). The scripts are fixed. KE results are unaffected.
+
+## I-∇⁸ RESULT (finished 14:20 UTC 25 Nov; score_isca_del8.py): TARGET MOVES (pre-registered verdict)
+Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter as dino T4), last 1,800 d of a 3,600-d continuation from res0150. Oracle 1.001; trend +1.1 %/1,000 d.
+
+| run (lvl / mass) | total KE | mean-flow KE | eddy KE | u_eq |
+|---|---|---|---|---|
+| Isca, exponential cutoff n > 60 (drag_full as published) | 18.94 / 20.69 | 7.43 / 6.36 | 11.51 / 14.33 | −4.4 |
+| Isca, ∇⁸ | 12.96 / 14.22 | 8.31 / 8.44 | 4.64 / 5.78 | −4.2 |
+| ratio Isca-∇⁸ / Isca-cutoff | 0.68 / 0.69 | 1.12 / 1.33 | **0.40 / 0.40** | |
+| dino A (paper filter) / Isca-∇⁸ | 1.08 / 1.03 | 1.26 / 1.24 | 0.76 / 0.72 | −9.0 |
+| dino T4 (∇⁸) / Isca-∇⁸ (SAME filter) | 1.55 / 1.65 | 1.45 / 1.54 | **1.72 / 1.81** | −12.3 |
+
+- Verdict (pre-registered): TARGET MOVES. Isca's own eddy KE drops to 0.40× and its mass-weighted mean flow rises by 33 % when its high-wavenumber filter changes from the exponential cutoff to ∇⁸.
+- Consequence for C1/GR-13: the "×0.3 dinosaur eddy deficit" compared dino's (paper) filter against Isca's weakly-damped cutoff filter. With the SAME ∇⁸ filter in both codes, dinosaur has MORE eddy KE than Isca (1.7–1.8×), not less. Against Isca-∇⁸, dino with its paper filter is 0.72–0.76×.
+- What is consistent across ALL filter pairings: dinosaur's mean flow is stronger than Isca's (1.24–1.54×, mass-weighted) and its equatorial subrotation is 2–3× Isca's (−9…−12 vs −4). Isca's free-atmosphere vertical diffusion (heat + momentum + dissipative heating), missing in dino, remains the leading candidate for that (T5).
+- Big-picture reading (hypothesis): in this grey-radiation T85 setup the eddy KE in both codes is very sensitive to the high-wavenumber filter (factor ~2.5 in Isca), so eddy-KE claims in the paper need a filter-sensitivity statement and the filter choice must be stated.
