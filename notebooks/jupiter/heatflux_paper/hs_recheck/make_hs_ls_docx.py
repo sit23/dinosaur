@@ -30,24 +30,24 @@ ax.axhline(0, color='#c3c2b7', lw=0.8); ax.set_xlim(-90, 90); ax.set_xlabel('Lat
 clean(ax); ax.legend(frameon=False, fontsize=8); fig.tight_layout(); fig.savefig('heatflux_paper/hs_recheck/fig_hs_u.png', dpi=200)
 
 doc = Document(); doc.styles['Normal'].font.name = 'Calibri'; doc.styles['Normal'].font.size = Pt(10.5)
-doc.add_heading('dinosaur vs Isca on simple test cases: the dynamical core is sound, the high-wavenumber filter is the suspect', 1)
-doc.add_paragraph('worker-greyrad, 24 Nov 2026 (D52). Branch greyrad-sb81: heatflux_paper/hs_recheck/RESULT_HS.md and ls_recheck/RESULT_LS.md. All runs pre-registered. KE averaging order: total KE = time-mean of u² (Isca accumulates u² every step; checked equal to its own 5-day snapshots, ratio 1.000); mean-flow KE = KE of the time-mean flow; eddy KE = difference.')
+doc.add_heading('dinosaur vs Isca on simple test cases: with a matched high-wavenumber filter dinosaur reproduces Isca\'s Held–Suarez KE', 1)
+doc.add_paragraph('worker-greyrad, 24 Nov 2026 (D52); revised 25 Nov after paper-reviewer round 1. Branch greyrad-sb81: heatflux_paper/hs_recheck/RESULT_HS.md and ls_recheck/RESULT_LS.md. All runs pre-registered. KE averaging order: total KE = time-mean of u² (Isca accumulates u² every step; checked equal to its own 5-day snapshots, ratio 1.000); mean-flow KE = KE of the time-mean flow; eddy KE = difference.')
 doc.add_heading('Summary', 2)
 doc.add_paragraph(
  'In the standard Held–Suarez test (Earth, T42, identical 25 levels in both codes), dinosaur with a scale-selective ∇⁸ high-wavenumber filter matched to Isca\'s reproduces Isca\'s kinetic energy almost exactly: eddy KE 1.03× and mean-flow KE 1.01× Isca, in both halves of a 1,000-day window. '
- 'With the paper\'s per-field high-wavenumber filter (divergence ∇² at 2 h, vorticity ∇⁴ at 12 h, temperature ∇⁴ at 24 h) dinosaur loses about 22 % of the eddy KE, and the jet sits about 6° further poleward. '
- 'So the dynamical core itself is sound, and the paper high-wavenumber filter is the main suspect for the weak eddies we found in the grey-radiation runs. That deficit is larger (eddy KE 0.3× Isca), so the high-wavenumber filter is probably only part of it. The direct test (grey radiation with the ∇⁸ high-wavenumber filter) is now running.')
+ 'With the paper\'s per-field high-wavenumber filter (divergence ∇² at 2 h, vorticity ∇⁴ at 12 h, temperature ∇⁴ at 24 h) dinosaur loses about 22 % of the eddy KE, and the jets sit about 4° further poleward in both hemispheres. '
+ 'So with a matched high-wavenumber filter dinosaur reproduces Isca\'s Held–Suarez KE partition, and the paper high-wavenumber filter is the main suspect for the weak eddies in the grey-radiation runs. Held–Suarez does not test the grey-radiation setup directly, because Isca\'s grey run uses a different filter (an exponential cutoff). In grey radiation the ∇⁸ filter raised dinosaur\'s eddy KE from 0.31× to 0.70× Isca but made the mean flow about 2× too strong. I am now running Isca\'s grey setup with the same ∇⁸ filter, so both codes use the same filter.')
 doc.add_picture('heatflux_paper/hs_recheck/fig_hs_ke.png', width=Cm(16))
 doc.add_paragraph('Figure 1. Held–Suarez KE split, days 200–1,200, mass-weighted, cos-latitude weighted.')
 doc.add_picture('heatflux_paper/hs_recheck/fig_hs_u.png', width=Cm(16))
-doc.add_paragraph('Figure 2. Time-mean zonal-mean wind at the jet level. The paper high-wavenumber filter moves the jets poleward.')
+doc.add_paragraph('Figure 2. Time-mean zonal-mean wind at the jet level. Fitted jet latitudes: Isca −41.4°/+40.7°; paper filter −44.9°/+44.9° (about 4° poleward in both hemispheres); ∇⁸ filter −37.0°/+41.0° (single-run scatter of similar size).')
 doc.add_heading('Correction: Lian & Showman (summer setup) cannot test the eddies', 2)
 for c in ['The summer L&S comparison checked the mean flow properly but not the eddies: Isca saved only 10-day means, dinosaur only snapshots 10–50 days apart. The mean-flow results stand; the eddy comparisons were not like for like.',
           'I re-ran L&S mode B at T85 in both codes with consistent diagnostics. After 1,500 days the paper high-wavenumber filter seemed to give 0.36× Isca\'s eddy KE and the ∇⁸ filter 0.94×. But extending to 2,500 days changed these to 0.76× and 0.66×. In this setup the eddies are only about 1 % of the KE, too small and noisy to tell the high-wavenumber filters apart. I have withdrawn that eddy result.',
-          'What L&S does show robustly: the paper high-wavenumber filter weakens the deep, mass-weighted mean flow (0.70× then 0.60× Isca), while the ∇⁸ filter matches it (1.00× in both windows).']:
+          'What L&S does show: the paper high-wavenumber filter gives a weaker deep, mass-weighted mean flow than Isca, and the gap is widening (0.70× then 0.60×; both runs still drifting), while the ∇⁸ filter matches it (1.00× in both windows).']:
     doc.add_paragraph(c, style='List Bullet')
 doc.add_heading('Decisions for you', 2)
-for c in ['Once the grey-radiation ∇⁸ test is in: switch the paper configuration to the ∇⁸ high-wavenumber filter?',
+for c in ['After the Isca grey ∇⁸ run: switch the paper configuration to the ∇⁸ high-wavenumber filter?',
           'The sweep stays on hold until you choose the high-wavenumber filter.']:
     doc.add_paragraph(c, style='List Number')
 doc.save('heatflux_paper/hs_recheck/hs_ls_review.docx'); print('ok')
