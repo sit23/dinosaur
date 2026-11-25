@@ -22,5 +22,5 @@ def row(tag, d, m, ref=None):
     print(s)
 for tag, (rd, name) in [('dino SB81', NEW), ('dino sigma', OLD)]:
     RUNS_DIR = rd
-    d = dino(name, 1800); row(tag, d, metrics(d, p, bk, 13000.0), iF)
+    d = dino(name, 1800); row(tag, d, metrics(d, p, bk, 3750.0 / 0.3034), iF)
 row('Isca', iF, mi)

@@ -14,9 +14,24 @@ Window days 200–1,200 (200 five-day snapshots; halves 200–700, 700–1,200).
   - dino t00 offset: C = 0 for days 0–200, active afterwards (C = −312…−7).
 - **Pre-registered verdicts:**
   - H3: MATCH (eddy and mean flow within ±20 % in both halves, in fact within 6 %).
-  - H1: PARTIAL. Eddy is 0.74–0.81 (MATCH needs ≥ 0.8 in both halves; DEFICIT needs < 0.7). The mean flow is within 10 %. The jet maximum sits ~6° poleward (46° vs 40°; the H3 maximum is at 38° in the S hemisphere).
+  - H1: PARTIAL. Eddy is 0.74–0.81 (MATCH needs ≥ 0.8 in both halves; DEFICIT needs < 0.7). The mean flow is within 10 %.
+  - Jets (CORRECTED after review: per-hemisphere quadratic-fit latitude of time-mean [ū] at ~250 hPa, jet_lat_hs.py; the earlier '6°' compared global maxima from different hemispheres on a 2.8° grid):
+    - Isca −41.4° / +40.7°;
+    - H1 −44.9° / +44.9°, ~4° POLEWARD in both hemispheres;
+    - H3 −37.0° / +41.0°, NH matches, SH 4.4° equatorward (single-run hemispheric scatter of the same size).
+    - Column mass-weighted jets give the same picture.
 - **Reading (no mechanism; needs Stephen):**
-  - With an Isca-matched all-field ∇⁸ high-wavenumber filter, dinosaur's hybrid core reproduces Isca's Held–Suarez KE partition (eddy and mean flow) to within ~5 %.
-  - The paper per-field filter (div ∇² 2 h, vor ∇⁴ 12 h, T ∇⁴ 24 h) removes ~22 % of the eddy KE and shifts the jet poleward.
-  - This is consistent with L&S (the paper filter weakens the deep mean flow; ∇⁸ matches) and indicates the dycore itself is sound.
+  - With an Isca-matched all-field ∇⁸ high-wavenumber filter, dinosaur's hybrid core reproduces Isca's Held–Suarez KE partition (eddy and mean flow) to within ~6 %. (Wording revised after review: this does NOT by itself establish that 'the dynamical core is sound' in general; it shows agreement with Isca for HS with a matched high-wavenumber filter.)
+  - The paper per-field filter (div ∇² 2 h, vor ∇⁴ 12 h, T ∇⁴ 24 h) removes ~22 % of the eddy KE and shifts the jets ~4° poleward.
+  - This is consistent with L&S (the paper filter weakens the deep mean flow; ∇⁸ matches).
+  - UNTESTED step (review): Isca drag_full itself uses an exponential cutoff, not ∇⁸, so HS → grey radiation is not tested by this. The Isca drag_full ∇⁸ run (I-∇⁸, sb81_revalidation.md) addresses it.
   - The grey-radiation eddy deficit (×0.3) is larger than the HS filter effect (×0.78), so the filter is likely part of it, not necessarily all. The grey-radiation ∇⁸ test is the direct check (requested).
+
+## ∇⁸ damping rate vs total wavenumber n (T42; reviewer request)
+Rate r(n) = (1/τ) (n(n+1)/N_ref)⁴. Isca: τ = 2.4 h, N_ref = 42·43. dino: τ = 2.4 h × (42·43/(43·44))⁴ = 2.20 h, N_ref = 43·44. These are identical for all n by construction. e-folding times 1/r:
+
+| n | 10 | 20 | 30 | 35 | 40 | 42 |
+|---|---|---|---|---|---|---|
+| e-folding (∇⁸, both codes) | 2.6e5 h (~30 yr) | 1.2e3 h (~50 d) | 47 h | 13 h | 4.6 h | 2.4 h |
+| dino paper filter, vorticity ∇⁴ 12 h | ~1.9e3 h | ~1.2e2 h | ~25 h | ~14 h | ~9 h | ~7 h at n = 42 (12 h at n = 43) |
+| dino paper filter, divergence ∇² 2 h | ~40 h | ~10 h | ~4.6 h | ~3.4 h | ~2.6 h | ~2.4 h |

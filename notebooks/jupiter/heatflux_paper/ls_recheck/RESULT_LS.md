@@ -40,5 +40,6 @@ Window days 2,000–2,500 (D2 not extended). Isca oracle: 1.000.
   - Half-window ratios swing widely (D1 0.67 → 0.28; D3 0.78 → 0.51), and the zonal-deviation KE gives D1 0.86, D3 0.64.
   - The eddy KE is only ~1 % of total KE in L&S mode B at T85, and its sampling variability between 250-d windows is a factor of ~2.
   - **So the 1,000–1,500-d verdicts (D1 DEFICIT, D3 MATCH) are NOT robust. L&S mode B T85 cannot discriminate the filters by eddy KE.**
+- (Review: the deep mean-flow ratio is drifting (Isca +8.7 %/500 d vs D1 +3.1 %), so quote it as 'paper filter weaker than Isca and diverging (0.70 → 0.60)', not a fixed value.)
 - ROBUST: the high-wavenumber filter controls the deep (mass-weighted) MEAN flow. D3 = Isca (1.00 in both windows); the paper filter gives 0.70 → 0.60 and is drifting further from Isca. D1's max |[ū]| is 146 vs Isca 125 m/s, so its jets are stronger locally but the deep flow is weaker.
 - Per D52 ("if L&S goes badly, also compare KE in basic Held–Suarez"): proposing a pre-registered Held–Suarez comparison, where the eddies are a large fraction of KE (~50 %) and well sampled.

@@ -62,7 +62,7 @@ if glob.glob(f'{RUNS_DIR}/{ISCAIC_15}_DRAGFULL_TEST/*_chunk_*.nc'):
     pairs.append(('zero_eq_drag=False', dino(ISCAIC_15 + '_DRAGFULL_TEST'), iF))
 print(f"{'case':30s} {'days':>13} {'KE':>5} {'jet15-35':>8} {'u_eq':>6} {'Tpol':>6} {'vT N PW@lat':>12} {'T_gm RMS':>8} {'T_zm RMS':>8} nan")
 for tag, dn, isc in pairs:
-    md, mi = metrics(dn, p, bk, 13000.0), metrics(isc, p, bk, 12360.0)  # each model's own cp
+    md, mi = metrics(dn, p, bk, 3750.0 / 0.3034), metrics(isc, p, bk, 12360.0)  # each model's own cp
     rgm = float(np.sqrt(np.mean((md['Tgm'] - mi['Tgm'])**2))); rzm = float(np.sqrt(np.mean((dn['T'] - isc['T'])**2)))
     for who, m, d, extra in [('dino', md, dn, f'{rgm:8.2f} {rzm:8.2f}'), ('Isca', mi, isc, '')]:
         print(f"{tag+' '+who:30s} {d['days'][0]:6.0f}-{d['days'][1]:6.0f} {m['ke']:5.0f} {m['jet']:8.1f} {m['eq_u']:6.1f} {m['tpol']:6.1f} {m['Hn']:5.1f}@{m['Hlat']:5.1f} {extra:>17} {d['nan']}")

@@ -206,3 +206,6 @@ Reading (hypotheses, need Stephen's sign-off):
   - "TARGET STABLE": Isca-∇⁸ eddy KE and mass-weighted mean-flow KE within ±15 % of Isca-cutoff (11.51 / 6.36). Then the T4 comparison stands as is.
   - "TARGET MOVES": either differs by > 15 %. Then the like-for-like comparison is dino T4 vs Isca-∇⁸ (the same filter in both), with T4's criteria re-applied to that target.
   - Also reported: u_eq, the equilibration trend over the last 1,000 d, and the snapshot vs every-step oracle.
+
+
+> **CORRECTION 2026-11-25 (review round 1):** every dinosaur eddy heat-transport (vT) peak in this file was computed with cp = 13,000 instead of the runs' 12,360 (Isca κ/R), so it is 5.2 % too high. Multiply by 0.951 (e.g. SB81 2.85 → 2.71, sigma 3.01 → 2.86, hybrid+A 2.46 → 2.34 PW, vs Isca 3.03/3.08). The scripts are fixed. KE results are unaffected.
