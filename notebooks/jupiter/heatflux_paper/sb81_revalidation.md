@@ -252,3 +252,29 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
 2. DT600: Isca-∇⁸ branched from res0170 at dt 600 s (= dino), runs 171–184. Compared at EQUAL time since the switch with EXT (the same last 1,800 d, days 4,320–6,120 after the switch).
    - dt MATTERS if the eddy KE or mass-weighted mean-flow KE differ by > 15 %, or u_eq by > 2 m/s.
    - Otherwise dt is ruled out as the HS-vs-grey difference.
+
+## Follow-up RESULTS (25 Nov, score_isca_del8_ext.py). PENDING REVIEW (round 3)
+**(1) Isca-∇⁸ equilibration (600-d blocks after the filter switch).**
+- Mass-weighted mean-flow KE: 4.4, 3.7, 6.0, 8.5, 9.7, 10.8, 12.1, 12.7, 13.2, 13.3.
+- Last-two-block change +0.8 % (< 3 %), so EQUILIBRATED at ~6,000 d.
+- Eddy KE settles at ~3.9 (lvl) / 4.5 (mass); u_eq −4.4.
+- The earlier provisional Isca-∇⁸ mean-flow value (8.4, mass) was a mid-adjustment snapshot. The equilibrated value is 13.0, i.e. 2.0× Isca-cutoff's 6.4, not 1.33×.
+
+**(2) Δt control (last 1,800 d, equal time since the switch): dt does NOT matter (pre-registered).**
+- DT600 / EXT(dt 1,200): eddy 1.02/1.04, mean flow 1.00/1.01, Δu_eq −1.0 m/s.
+- dt is RULED OUT as the HS-vs-grey difference.
+
+**(3) dino vs the equilibrated equal-filter target (Isca-∇⁸, last 1,800 d: total 15.25/17.70, mean-flow 11.27/12.98, eddy 3.98/4.72, u_eq −4.5):**
+
+| dino run | eddy / Isca-∇⁸ (lvl/mass) | mean-flow / Isca-∇⁸ | u_eq |
+|---|---|---|---|
+| T4 (∇⁸, same filter) | 2.01 / 2.21 | **1.07 / 1.00** | −12.3 vs −4.5 |
+| A (paper filter) | 0.88 / 0.89 | 0.93 / 0.81 | −9.0 vs −4.5 |
+
+- With the same ∇⁸ filter at equilibrium, dino MATCHES Isca's mean-flow KE (1.00–1.07). The earlier "dino mean flow too strong" (1.4–1.5×) was a different-filter / not-equilibrated comparison: WITHDRAWN.
+- Remaining like-for-like differences (same filter, same dt, equilibrated):
+  - (i) dino eddy KE ~2× Isca's;
+  - (ii) dino equatorial 1-bar wind −12.3 vs −4.5 m/s.
+- Candidates left (hypotheses): Isca vertical diffusion (heat + momentum + dissipative heating; grey only, consistent with HS matching), grey-radiation/convection implementation differences, T85 resolution.
+- Note: the paper per-field filter (A) happens to land closer to Isca-∇⁸ in eddy KE (0.88×), for a different reason.
+- dino T4's own equilibration: +0.2 %/1,000 d over 6,000 d (OK).
