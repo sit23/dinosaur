@@ -198,3 +198,11 @@ Reading (hypotheses, need Stephen's sign-off):
 - What remains: eddies still ~30 % low, and the MEAN flow is now ~2× too strong.
 - The obvious remaining like-for-like gap is Isca's free-atmosphere Young–Read vertical diffusion: heat + momentum, with K_m ~570 m²/s at 1 bar, and the momentum dissipation returned as heat. dinosaur still lacks it. The momentum-only test (T1) was run with the OLD filter.
 - Proposed T5 (needs approval + code): T4 + full Isca vertical diffusion (heat + momentum + dissipative heating). Needs a float32-precision fix for heat-diffusion increments under t00_offset and a dissipative-heating term (~0.5–1 d code + CPU tests), then ~4 GPU-h.
+
+## I-∇⁸ (reviewer round 1 + director-approved 2026-11-25): does Isca's OWN KE partition depend on its high-wavenumber filter?
+- Isca drag_full continued from res0150 with damping_option = resolution_dependent, order 4 (∇⁸), coeff 1.157e-4 s⁻¹ (Isca's default; the same filter as dino T4). Everything else identical to the keext continuation (the same executable, namelist and diagnostics incl. ucomp_sq/vcomp_sq + 10-d snapshots).
+- 20 runs (3,600 d) on maths-hosts; analyse the LAST 1,800 d (days 30,600–32,400 of model time). ~cluster_jobs/isca_dragfull_del8/.
+- Pre-registered reading (metrics as GR-12, lvl and mass):
+  - "TARGET STABLE": Isca-∇⁸ eddy KE and mass-weighted mean-flow KE within ±15 % of Isca-cutoff (11.51 / 6.36). Then the T4 comparison stands as is.
+  - "TARGET MOVES": either differs by > 15 %. Then the like-for-like comparison is dino T4 vs Isca-∇⁸ (the same filter in both), with T4's criteria re-applied to that target.
+  - Also reported: u_eq, the equilibration trend over the last 1,000 d, and the snapshot vs every-step oracle.
