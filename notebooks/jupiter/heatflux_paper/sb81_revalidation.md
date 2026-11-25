@@ -278,3 +278,12 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
 - Candidates left (hypotheses): Isca vertical diffusion (heat + momentum + dissipative heating; grey only, consistent with HS matching), grey-radiation/convection implementation differences, T85 resolution.
 - Note: the paper per-field filter (A) happens to land closer to Isca-∇⁸ in eddy KE (0.88×), for a different reason.
 - dino T4's own equilibration: +0.2 %/1,000 d over 6,000 d (OK).
+
+## Review round 3 (minor; T5 may proceed): block series + asymptote fits (blocks_fit.py, 600-d blocks, mass-weighted)
+- Isca-∇⁸: mean-flow KE asymptote 14.57 ± 0.47 (τ ≈ 2,050 ± 260 d); the last block (13.33) is 8.5 % below it. Eddy asymptote 4.50 ± 0.12 (last block 4.59). u_eq −4.4.
+- dino T4: the mean flow FLUCTUATES (blocks 23.2, 26.6, 22.0, 17.4, 15.8, 14.6, 14.7, 15.8, 16.7); fit asymptote 15.44 ± 0.48, last block 8 % above it. Eddy asymptote 7.38 ± 0.43. u_eq −10…−12.8. The earlier "+0.2 %/1,000 d" was a total-KE trend and hid this ±10 % mean-flow wander.
+- REVIEWED same-filter differences (dino T4 vs Isca-∇⁸, both on asymptotes):
+  - eddy KE ~1.6× (asymptotes; 2.0–2.2× on the last 1,800 d);
+  - u_eq −10…−13 vs −4.4 m/s;
+  - mean-flow KE COMPARABLE (~0.9–1.07; asymptote ratio 1.06). Caveat: Isca-∇⁸ was still ~5–12 % below its asymptote in the scored window.
+- Future criteria use a trend-with-CI or asymptote fit, not a two-block test. T5 is scored against the Isca-∇⁸ ASYMPTOTES: eddy 4.50 ± 0.12, mean flow 14.57 ± 0.47 (mass), u_eq −4.4.
