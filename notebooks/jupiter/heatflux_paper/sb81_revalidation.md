@@ -242,3 +242,13 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
 1. Isca free-atmosphere Young–Read vertical diffusion (heat + momentum + dissipative heating): grey only, missing in dino.
 2. TIME STEP: Isca drag_full dt = 1,200 s (20 min) vs dino 600 s (10 min); in HS both were 600 s. NOT in the checklist before.
 3. Grey radiation / dry convection implementations; resolution (T85 vs T42).
+
+## Review round 2 (2026-11-25) and follow-ups (director-approved)
+- C5(a) ACCEPT for the eddy drop (Isca-∇⁸ eddy 0.40× Isca-cutoff). The MEAN-FLOW numbers are PROVISIONAL (probably an upper bound): the reviewer's 600-d blocks show Isca-∇⁸ mean-flow KE still rising (8.5 → 9.2 → 9.7, +14 % over 1,200 d) while total KE looks flat (eddy and mean flow offset). The ratios ×1.12/1.33 (Isca) and dino 1.54× are provisional.
+- C5(b) "same filter" qualified: identical damping RATES at every n, but Isca applies it implicitly within leapfrog at Δt 1,200 s with Robert–Asselin filtering, and dino by IMEX-RK at 600 s. The difference is small near the truncation but not zero.
+- C1 (GR-13) interpretation WITHDRAWN; measurement kept. Don't headline "dino eddies 1.7× too strong" (equally filter-sensitive). The robust differences are u_eq (dino −9…−12 vs Isca −4.2/−4.4, barely changed by Isca's filter) and the too-strong mean flow.
+### Pre-registered follow-ups (launched 14:40 UTC 25 Nov on maths4/maths2)
+1. EXT: Isca-∇⁸ continued to 6,120 d after the filter switch (runs 171–184, dt 1,200 s). EQUILIBRATED if the mean-flow KE (mass-weighted, KE of each 600-d block's time-mean flow) changes by < 3 % over the last 1,200 d (two blocks). If not, extend further before quoting mean-flow ratios.
+2. DT600: Isca-∇⁸ branched from res0170 at dt 600 s (= dino), runs 171–184. Compared at EQUAL time since the switch with EXT (the same last 1,800 d, days 4,320–6,120 after the switch).
+   - dt MATTERS if the eddy KE or mass-weighted mean-flow KE differ by > 15 %, or u_eq by > 2 m/s.
+   - Otherwise dt is ruled out as the HS-vs-grey difference.
