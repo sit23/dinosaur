@@ -367,6 +367,7 @@ def make_step_filter(
     rich_prandtl: float = 0.0,
     diffuse_heat: bool = True,
     isca_heights: bool = False,
+    dissipative_heating: bool = False,
 ) -> time_integration.PyTreeStepFilterFn:
   """Builds a `step_with_filters`-compatible vertical-diffusion filter.
 
@@ -410,11 +411,17 @@ def make_step_filter(
 
   def state_filter(
       state: primitive_equations.State,
+      t00_nodal=None,
   ) -> primitive_equations.State:
+    # t00_nodal: per-level nodal constant [levels, 1, 1] added back when the state is a
+    # t00-offset CARRIER (jupiter_gcm_utils.imex_rk_sil3_t00_offset); increments are then
+    # added to the carrier directly, so they keep float32 precision.
     nodal_temperature_variation = coords.horizontal.to_nodal(
         state.temperature_variation
     )
     temperature = ref_temp + nodal_temperature_variation
+    if t00_nodal is not None:
+      temperature = temperature + t00_nodal
     nodal_log_surface_pressure = coords.horizontal.to_nodal(
         state.log_surface_pressure
     )
@@ -444,11 +451,10 @@ def make_step_filter(
           physics_specs.R, physics_specs.g, physics_specs.Cp, dt,
           rich_crit_diff=rich_crit_diff, tau=tau, small=small,
       )
-      new_temperature_variation = coords.horizontal.to_modal(
-          new_temperature - ref_temp
-      )
+      d_temperature = new_temperature - temperature  # increment form (precision)
     else:
-      new_temperature_variation = state.temperature_variation
+      d_temperature = jnp.zeros_like(temperature)
+    new_temperature_variation = state.temperature_variation + coords.horizontal.to_modal(d_temperature)
     if rich_prandtl == 0.0:
       return dataclasses.replace(
           state, temperature_variation=new_temperature_variation
@@ -463,6 +469,11 @@ def make_step_filter(
     )
     du = _thomas_solve(sub, diag, sup, u) - u
     dv = _thomas_solve(sub, diag, sup, v) - v
+    if dissipative_heating:
+      # Isca vert_diff (do_conserve_energy): the KE removed by momentum diffusion is
+      # returned locally as heat, -((u + du/2) du + (v + dv/2) dv) / cp.
+      heat = -((u + 0.5 * du) * du + (v + 0.5 * dv) * dv) / physics_specs.Cp
+      new_temperature_variation = new_temperature_variation + coords.horizontal.to_modal(heat)
     dvor, ddiv = spherical_harmonic.uv_nodal_to_vor_div_modal(
         coords.horizontal, du, dv
     )
@@ -473,4 +484,13 @@ def make_step_filter(
         divergence=state.divergence + ddiv,
     )
 
-  return time_integration.runge_kutta_step_filter(state_filter)
+  step_filter = time_integration.runge_kutta_step_filter(state_filter)
+
+  def with_t00(t00_modal):
+    # Filter acting directly on the t00-offset carrier state (see state_filter).
+    t00_nodal = jnp.asarray(t00_modal)[:, None, None] / spherical_harmonic._CONSTANT_NORMALIZATION_FACTOR
+    return time_integration.runge_kutta_step_filter(
+        lambda st: state_filter(st, t00_nodal=t00_nodal))
+
+  step_filter.with_t00 = with_t00
+  return step_filter

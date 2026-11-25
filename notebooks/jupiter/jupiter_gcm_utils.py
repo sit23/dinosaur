@@ -1013,7 +1013,7 @@ def run_integration_chunked(
           out = f(shift_t00(u, t00_c), full)
           return jax.tree_util.tree_map(lambda c, o, a: c + (o - a), u_next, out, full)
         return g
-      filters = filters + [_unshifted(f) for f in extra_filters]
+      filters = filters + [f.with_t00(t00_c) if hasattr(f, 'with_t00') else _unshifted(f) for f in extra_filters]
     else:
       filters = filters + list(extra_filters)
   step_fn = dinosaur.time_integration.step_with_filters(step_fn, filters)

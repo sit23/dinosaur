@@ -287,3 +287,16 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
   - u_eq −10…−13 vs −4.4 m/s;
   - mean-flow KE COMPARABLE (~0.9–1.07; asymptote ratio 1.06). Caveat: Isca-∇⁸ was still ~5–12 % below its asymptote in the scored window.
 - Future criteria use a trend-with-CI or asymptote fit, not a two-block test. T5 is scored against the Isca-∇⁸ ASYMPTOTES: eddy 4.50 ± 0.12, mean flow 14.57 ± 0.47 (mass), u_eq −4.4.
+
+## T5 (approved after review round 3): T4 + Isca-style full Young–Read vertical diffusion
+- Code (2026-11-26): vertical_diffusion.make_step_filter(dissipative_heating=True) returns the momentum-diffusion KE loss as local heat (Isca vert_diff do_conserve_energy form). Heat and momentum use increment form. The new `.with_t00(C)` acts directly on the t00-offset carrier (run_integration_chunked uses it automatically). Flags: --vdiff --vdiff_mode both --vdiff_dissheat --vdiff_isca_heights.
+- CPU checks (vdiff_full_checks.py, T4 end state):
+  - (1) carrier path = direct path to 1e-10 (float64);
+  - (2) total energy (cp T + KE) conserved: change = 3e-4 of the KE removed (without dissipative heating it would be −1);
+  - (3) float32 carrier-path T-increment error 1.3e-5 vs increment 1.4e-2 (0.09 %); l=0 rel. error 9e-4.
+- Run: from the T4 end state, 6,000 d at dt 10 min, del_flux 0. Watch the first chunks for the old pole-row heat-vdiff instability (pole-row EKE, T extremes).
+- Pre-registered criteria vs the Isca-∇⁸ ASYMPTOTES (round 3), with T5's own asymptote fit (600-d blocks, A − B·exp(−t/τ)):
+  - eddy KE (mass) vs 4.50: MATCH within ±25 % (3.4–5.6); IMPROVED if below T4's 7.38 by > 25 % (< 5.5);
+  - mean-flow KE (mass) vs 14.57: within ±25 %;
+  - u_eq vs −4.4: MATCH within 2 m/s; IMPROVED if > 3 m/s closer than T4 (−12.3);
+  - thermal state: T_zm RMS below the sponge ≤ 1.0 K vs Isca-∇⁸.
