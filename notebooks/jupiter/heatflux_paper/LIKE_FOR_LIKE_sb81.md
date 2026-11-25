@@ -11,3 +11,7 @@
 - **Physics config mismatch (found 2026-11-21): Isca drag_full has free-atmosphere Young–Read VERTICAL DIFFUSION (diff_m ~570 m²/s at 1 bar); dinosaur validated/hybrid runs have NONE.** Every dino–Isca comparison so far carries this difference.
 - **Members:** one run per config (no ensemble). Every claim is single-member.
 - **Regridding vs differencing:** no regridding (identical grid and levels); differences taken directly.
+
+- **Added 2026-11-25:**
+  - High-wavenumber filter: Isca drag_full uses an exponential cutoff (n > 60, 2 h); dino can't run it (Test 3 blew up). The only like-for-like grey target is Isca with resolution-dependent ∇⁸ (I-∇⁸ run), which roughly halves Isca's eddy KE (0.40×). Every validation statement must name the filter used in BOTH codes.
+  - Time step: Isca drag_full 1,200 s vs dino 600 s.

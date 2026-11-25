@@ -210,7 +210,7 @@ Reading (hypotheses, need Stephen's sign-off):
 
 > **CORRECTION 2026-11-25 (review round 1):** every dinosaur eddy heat-transport (vT) peak in this file was computed with cp = 13,000 instead of the runs' 12,360 (Isca κ/R), so it is 5.2 % too high. Multiply by 0.951 (e.g. SB81 2.85 → 2.71, sigma 3.01 → 2.86, hybrid+A 2.46 → 2.34 PW, vs Isca 3.03/3.08). The scripts are fixed. KE results are unaffected.
 
-## I-∇⁸ RESULT (finished 14:20 UTC 25 Nov; score_isca_del8.py): TARGET MOVES (pre-registered verdict)
+## I-∇⁸ RESULT (finished 14:20 UTC 25 Nov; score_isca_del8.py): TARGET MOVES (pre-registered verdict). PENDING REVIEW (paper-reviewer round 2)
 Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter as dino T4), last 1,800 d of a 3,600-d continuation from res0150. Oracle 1.001; trend +1.1 %/1,000 d.
 
 | run (lvl / mass) | total KE | mean-flow KE | eddy KE | u_eq |
@@ -225,3 +225,20 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
 - Consequence for C1/GR-13: the "×0.3 dinosaur eddy deficit" compared dino's (paper) filter against Isca's weakly-damped cutoff filter. With the SAME ∇⁸ filter in both codes, dinosaur has MORE eddy KE than Isca (1.7–1.8×), not less. Against Isca-∇⁸, dino with its paper filter is 0.72–0.76×.
 - What is consistent across ALL filter pairings: dinosaur's mean flow is stronger than Isca's (1.24–1.54×, mass-weighted) and its equatorial subrotation is 2–3× Isca's (−9…−12 vs −4). Isca's free-atmosphere vertical diffusion (heat + momentum + dissipative heating), missing in dino, remains the leading candidate for that (T5).
 - Big-picture reading (hypothesis): in this grey-radiation T85 setup the eddy KE in both codes is very sensitive to the high-wavenumber filter (factor ~2.5 in Isca), so eddy-KE claims in the paper need a filter-sensitivity statement and the filter choice must be stated.
+
+### Same-filter verification (CPU, 2026-11-25)
+- Isca: spectral_dynamics passes damping_coeff_vor/div = −1 and damping_order_vor/div = −1 (sentinels), which fall back to the generic damping_coeff/order. Temperature is damped by the generic `damping` (compute_spectral_damping on ts). So vorticity, divergence and T all get resolution-dependent ∇⁸ with coeff 1.157e-4 s⁻¹ at n = 85.
+- dino: grid.laplacian_eigenvalues[-1] = −7,482 = −86·87, so τ = 2.4 h × (85·86/(86·87))⁴ = 2.187 h gives identical rates.
+| n | 40 | 60 | 80 | 85 |
+|---|---|---|---|---|
+| Isca ∇⁸ e-folding (h) | 947 | 38.2 | 3.89 | 2.4 |
+| dino ∇⁸ e-folding (h) | 947 | 38.2 | 3.89 | 2.4 |
+
+### T4 criteria re-applied to the moved target (as pre-registered)
+- eddy KE 8.00 vs 4.64 ± 25 %: FAIL (1.72×, too HIGH).
+- mass-weighted mean-flow KE 12.99 vs 8.44 ± 25 %: FAIL (1.54×).
+- u_eq −12.3 vs −4.2 ± 2 m/s: FAIL.
+### Differences HS (matched, 1.03×) vs grey (1.72×) with the same ∇⁸ filter — candidates
+1. Isca free-atmosphere Young–Read vertical diffusion (heat + momentum + dissipative heating): grey only, missing in dino.
+2. TIME STEP: Isca drag_full dt = 1,200 s (20 min) vs dino 600 s (10 min); in HS both were 600 s. NOT in the checklist before.
+3. Grey radiation / dry convection implementations; resolution (T85 vs T42).
