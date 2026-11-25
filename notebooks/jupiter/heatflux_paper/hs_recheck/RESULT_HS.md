@@ -32,6 +32,7 @@ Rate r(n) = (1/τ) (n(n+1)/N_ref)⁴. Isca: τ = 2.4 h, N_ref = 42·43. dino: τ
 
 | n | 10 | 20 | 30 | 35 | 40 | 42 |
 |---|---|---|---|---|---|---|
-| e-folding (∇⁸, both codes) | 2.6e5 h (~30 yr) | 1.2e3 h (~50 d) | 47 h | 13 h | 4.6 h | 2.4 h |
-| dino paper filter, vorticity ∇⁴ 12 h | ~1.9e3 h | ~1.2e2 h | ~25 h | ~14 h | ~9 h | ~7 h at n = 42 (12 h at n = 43) |
-| dino paper filter, divergence ∇² 2 h | ~40 h | ~10 h | ~4.6 h | ~3.4 h | ~2.6 h | ~2.4 h |
+| e-folding, ∇⁸ (both codes, matched) | 20.2 yr | 34.2 d | 34.1 h | 10.1 h | 3.53 h | 2.4 h |
+| dino paper filter, vorticity ∇⁴ (12 h at n=43) | 148 d | 10.1 d | 2.07 d | 27.1 h | 16 h | 13.2 h |
+| dino paper filter, divergence ∇² (2 h at n=43) | 34.4 h | 9.01 h | 4.07 h | 3 h | 2.31 h | 2.1 h |
+(Temperature: paper ∇⁴ 24 h, i.e. 2× the vorticity e-folding times.)
