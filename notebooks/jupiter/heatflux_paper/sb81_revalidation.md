@@ -300,3 +300,23 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
   - mean-flow KE (mass) vs 14.57: within ±25 %;
   - u_eq vs −4.4: MATCH within 2 m/s; IMPROVED if > 3 m/s closer than T4 (−12.3);
   - thermal state: T_zm RMS below the sponge ≤ 1.0 K vs Isca-∇⁸.
+
+## T5 RESULT (finished 03:38 UTC 26 Nov; blocks_fit.py T5, score_T4.py with ISCA_REF = Isca-∇⁸ last 1,800 d)
+600-d blocks (mass-weighted mean-flow / eddy / u_eq): 5.9/3.0/−7.7, 10.5/3.9/−9.3, 10.8/4.1/−8.6, 10.5/3.6/−8.1, 10.6/3.7/−8.3, 10.8/3.7/−8.2, 11.0/3.7/−8.2, 11.0/3.7/−8.2, 11.1/3.7/−8.1.
+- Eddy: asymptote 3.66 ± 0.02.
+- Mean flow: still creeping up ~+1 %/1,000 d (the exponential fit is degenerate; use the last block, 11.1).
+- Last 1,800 d: total 12.49/14.75, mean-flow 9.81/10.98, eddy 2.68/3.77, u_eq −8.1.
+
+| criterion (pre-registered, vs the Isca-∇⁸ asymptotes) | T5 | verdict |
+|---|---|---|
+| eddy KE (mass) 4.50 ± 25 % | 3.77 (0.84×) | **MATCH** (T4 was 1.6–2.2×) |
+| mean-flow KE (mass) 14.57 ± 25 % | 10.98–11.1 (0.75–0.76×) | borderline (0.85× vs the Isca-∇⁸ last window 12.98) |
+| u_eq −4.4 within 2 m/s | −8.1 | FAIL, but IMPROVED (4.2 m/s closer than T4) |
+| T_zm RMS below sponge ≤ 1.0 K | 2.13 K | **FAIL** (T4 0.56 K) |
+
+- New problem: T5 is 2–3 K WARMER than Isca throughout the deep atmosphere, nearly latitude-independent (global-mean dT +0.9 at 0.2 bar, +1.8 at 0.5, +2.4 at 1.3, +2.7 at 2 bar). T4 was within 0.6 K.
+- Hypotheses (unchecked):
+  - (a) dino's vertical HEAT diffusivity differs from Isca's (K_m at 1 bar was 875 vs 570 m²/s on a T1 state; K_t not yet compared with Isca's saved diff_t);
+  - (b) the isca_heights choice;
+  - (c) an energy-path difference (heat diffusion of static energy plus the dissipative heating).
+- Next (CPU only): compare dino K_t (from the filter's young_read_diffusivity on T5 snapshots) with Isca-∇⁸'s diff_t by level/latitude; check the T5 column heat budget.

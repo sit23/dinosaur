@@ -1,7 +1,7 @@
 """Score grey-radiation runs vs the Isca drag_full continuation (GR-12 definitions; lvl and dσ-mass weighting; cos-lat). Last 1,800 d."""
 import glob, sys, numpy as np, xarray as xr
-I = '/home/links/sit204/isca_data_drag_full/small_giant_planet_t85_low_diss_consv_energy_drag_full_del_flux_0.0_keext'; S = '/disca/share/sit204/dinosaur_runs/'
-m = xr.open_mfdataset(sorted(glob.glob(I + '/run*/atmos_3monthly.nc')), combine='by_coords', decode_times=False)
+import os; I = os.environ.get('ISCA_REF', '/home/links/sit204/isca_data_drag_full/small_giant_planet_t85_low_diss_consv_energy_drag_full_del_flux_0.0_keext'); S = '/disca/share/sit204/dinosaur_runs/'
+m = xr.open_mfdataset(sorted(glob.glob(I + '/run*/atmos_3monthly.nc'))[-10:], combine='by_coords', decode_times=False)
 lat = m.lat.values; w = np.cos(np.deg2rad(lat)); dsig = np.diff(np.atleast_2d(m.bk.values)[0]); p = m.pfull.values; k1 = int(np.argmin(np.abs(p * 100 - 1e5))); below = p > 160
 def red(f):
     h = (f * w).sum(-1) / w.sum(); return float(h.mean()), float((h * dsig).sum() / dsig.sum())

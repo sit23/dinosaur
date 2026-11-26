@@ -22,8 +22,11 @@ def fit(x, y, lab):
     except Exception as ex: print('   fit failed', lab, ex)
 s = xr.open_mfdataset([f'{B}_del8/run{i:04d}/atmos_10day_inst.nc' for i in range(151, 185)], combine='by_coords', decode_times=False)
 I = series(s.ucomp.values, s.vcomp.values, s.time.values - 27000, s.lat.values)
-d = xr.open_mfdataset(sorted(glob.glob(S + 'smallJ_t85_validated_keheatU_t00off_sb81_gmIC_del_flux_0_T4/*_chunk_*.nc')), combine='by_coords')
-D = series(d.u.transpose('time', 'level', 'lat', 'lon').values, d.v.transpose('time', 'level', 'lat', 'lon').values, d.time.values.astype(float), d.lat.values)
-for name, X in [('Isca-del8', I), ('dino T4', D)]:
+import sys
+runs = [('Isca-del8', I)]
+for tag in (sys.argv[1:] or ['T4']):
+    d = xr.open_mfdataset(sorted(glob.glob(S + f'smallJ_t85_validated_*sb81_gmIC_del_flux_0_{tag}/*_chunk_*.nc')), combine='by_coords')
+    runs.append(('dino ' + tag, series(d.u.transpose('time', 'level', 'lat', 'lon').values, d.v.transpose('time', 'level', 'lat', 'lon').values, d.time.values.astype(float), d.lat.values)))
+for name, X in runs:
     print(name, 'blocks (mid-day: mean-flow / eddy / u_eq):', '  '.join(f'{int(r[0])}: {r[1]:.2f}/{r[2]:.2f}/{r[3]:.1f}' for r in X))
     fit(X[:, 0], X[:, 1], 'mean-flow (mass)'); fit(X[:, 0], X[:, 2], 'eddy (mass)')
