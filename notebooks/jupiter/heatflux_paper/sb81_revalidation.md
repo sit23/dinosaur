@@ -320,3 +320,13 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
   - (b) the isca_heights choice;
   - (c) an energy-path difference (heat diffusion of static energy plus the dissipative heating).
 - Next (CPU only): compare dino K_t (from the filter's young_read_diffusivity on T5 snapshots) with Isca-∇⁸'s diff_t by level/latitude; check the T5 column heat budget.
+### T5 warming diagnosis, step 1 (kt_compare.py, CPU)
+- dino K_t (T5 state, time-mean of instantaneous K) vs Isca-∇⁸ diff_t, global means:
+  - 0.55 bar: 479 vs 192 m²/s;
+  - 0.78 bar: 865 vs 605;
+  - 1.09 bar: 934 vs 700;
+  - 1.53 bar: 815 vs 578;
+  - 2.14 bar: 1,876 vs 1,649.
+  - So dino mixes heat 1.1–2.5× more strongly.
+- ORACLE: dino's Young–Read formula applied to Isca's OWN 10-d snapshots reproduces Isca's diff_t to ≤ 1.5 % at every level (192.6 vs 191.9, 604.4 vs 604.8, 700.2 vs 699.8, …). So the K formula and heights are implemented identically, and the larger K comes from dino's different STATE (weaker static stability and/or stronger shear in the 0.5–2 bar layer). Cause and effect are not separated yet: stronger downward heat mixing could itself warm the deep layers.
+- Open (hypotheses): why the dino state differs (radiation/convection implementations, energy paths). A heat-budget comparison (radiative and convective heating profiles) is the next CPU step. dino output currently lacks tendency diagnostics, so that needs a short diagnostic run.
