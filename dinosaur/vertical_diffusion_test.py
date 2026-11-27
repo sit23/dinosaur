@@ -158,6 +158,34 @@ class DiffuseTemperatureTest(parameterized.TestCase):
     e1 = np.sum(dp_half * np.asarray(t_new), axis=0)
     np.testing.assert_allclose(e1, e0, rtol=1e-5)
 
+  def test_float32_increment_conserves_energy_tightly(self):
+    # Round-4 review (greyrad): solving for the FULL static energy in float32
+    # (old code) leaked energy at ~1e-7 of |s| per step (T5: +0.3-0.9 W/m2).
+    # The increment form must conserve sum(dp dT) to roundoff of the
+    # INCREMENT, whatever constant T is offset by.
+    rng = np.random.RandomState(1)
+    n, shape = 40, (8, 6)
+    p_half = (3e5 * np.exp(-4.5 * (1 - np.linspace(0, 1, n + 1))))
+    p_half[0] = 0.0
+    p_half = p_half[:, np.newaxis, np.newaxis] * np.ones((1,) + shape)
+    z_full = np.linspace(2.5e5, 0, n)[:, np.newaxis, np.newaxis] * np.ones(
+        (1,) + shape)
+    base = 110.0 + 1.8e-3 * (2.5e5 - z_full)  # ~110-560 K, stable aloft
+    temperature = base + rng.uniform(-3, 3, size=(n,) + shape)
+    u = rng.uniform(-30, 30, size=(n,) + shape)
+    v = rng.uniform(-30, 30, size=(n,) + shape)
+    dp_half = p_half[1:] - p_half[:-1]
+    for offset in (0.0, 300.0):
+      args = [temperature + offset, u, v, z_full, p_half]
+      d32 = np.asarray(vertical_diffusion.diffuse_temperature_increment(
+          *[jnp.asarray(a, jnp.float32) for a in args],
+          ideal_gas_constant=3750.0, gravity_acceleration=7.77,
+          cp=3750.0 / 0.3034, dt=600.0), np.float64)
+      leak = np.abs(np.sum(dp_half * d32, axis=0))
+      scale = np.sum(dp_half * np.abs(d32), axis=0)
+      self.assertGreater(scale.min(), 0.0)
+      np.testing.assert_array_less(leak, 1e-5 * scale + 1e-30)
+
   def test_no_change_for_stable_quiescent_column(self):
     # Isothermal (static energy strictly increasing upward -- more stable
     # than the neutral/dry-adiabatic case), zero wind -> K_t=0 everywhere

@@ -330,19 +330,23 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
   - So dino mixes heat 1.1–2.5× more strongly.
 - ORACLE: dino's Young–Read formula applied to Isca's OWN 10-d snapshots reproduces Isca's diff_t to ≤ 1.5 % at every level (192.6 vs 191.9, 604.4 vs 604.8, 700.2 vs 699.8, …). So the K formula and heights are implemented identically, and the larger K comes from dino's different STATE (weaker static stability and/or stronger shear in the 0.5–2 bar layer). Cause and effect are not separated yet: stronger downward heat mixing could itself warm the deep layers.
 - Open (hypotheses): why the dino state differs (radiation/convection implementations, energy paths). A heat-budget comparison (radiative and convective heating profiles) is the next CPU step. dino output currently lacks tendency diagnostics, so that needs a short diagnostic run.
-### T5 warming diagnosis, step 2 (27 Nov; vdiff_energy_f32.py, CPU): the deep warming is a float32 ENERGY LEAK in the heat diffusion, now fixed
-- Drift, not a new equilibrium: T5's global-mean T rises nearly linearly over all 6,000 d (+3.3 K at the bottom level; column storage 3.6 → 2.0 W/m², declining slowly as OLR responds). Isca-∇⁸ is steady (+0.06 K over 3,000 d); T4 drifts 0.17 W/m².
-- One vdiff step on the T4/T5 end states, mass-weighted energy change (cp T + KE), converted to W/m²:
+### T5 warming diagnosis, step 2 (27 Nov, REVISED after review round 4): a float32 energy leak in the vertical HEAT diffusion, fixed (PENDING REVIEW, GR-23)
+- Drift, not a new equilibrium: T5's global-mean T rises nearly linearly over all 6,000 d (+3.3 K at the bottom level; column storage 3.6 → 2.0 W/m², declining slowly as OLR responds). Isca-∇⁸ is steady (+0.06 K over 3,000 d); T4 stores ~0.17 W/m².
+- **Main evidence (GPU, same T4 start, matched window):** T5fix (increment form) stores 0.21 W/m² over days 10–30; T5 (old code) stored 2.93 W/m². Whether the fix removes the whole warming is EXPECTED, not shown, until T5fix passes its 300–600 d check and is scored for T_zm RMS.
+- **Offline one-step check (CPU; vdiff_energy_f32.py run on the code T5 ran, f55dc19, in a detached worktree; reproduces the reviewer):** mass-weighted Δ(cp T + KE) per vdiff step = **+0.90 W/m² (T4 state), +0.29 (T5 state)**; float64 ≤ 5e-4; fixed code ±0.002. The +3.60/+2.69 in the first version of this note did NOT reproduce (it's deterministic across repeats; how those numbers arose is not identified) and is WITHDRAWN. On CPU the one-step leak is only ~⅓ of T5's GPU storage rate, so the GPU-compiled path probably leaks more (GPU one-step old-vs-fixed check: next free GPU slot).
+- **Mechanism (vdiff_diag_rounding.py):** the old code solved A s_new = s for the FULL static energy s = T + (g/cp) z (~110–600 K) in float32, and a float32 A⁻¹ doesn't preserve constants. The leak scales with |s|, as in the reviewer's offset test. Split on the T4/T5 states, relative to an exact float64 solve:
 
-| state | float64 direct | float32 carrier (as run) | float32, increment form (fixed) |
-|---|---|---|---|
-| T4 end | −0.0005 | **+3.60** | −0.0017 |
-| T5 end | −0.0001 | **+2.69** | +0.0023 |
+| term | T4 | T5 |
+|---|---|---|
+| float32 rounding of diag = 1 − sup − sub (row sums ≠ 1), alone | −0.31 W/m² | −0.70 W/m² |
+| float32 Thomas elimination/back-substitution arithmetic on full s | +1.20 | +1.05 |
+| total (= the measured old-code leak) | **+0.89** | **+0.34** |
 
-- The offline leak (2.7–3.6 W/m²) matches the storage rate in the run (3.6 → 2.0 W/m²), so it accounts for the whole deep warming. Dissipative heating returns exactly the momentum-diffusion KE loss (0.20 W/m² on T5; 1.81 on T4), as designed. keheat and vdiff don't double-count (keheat measures only its own vor/div filter step).
-- Cause: the heat diffusion solved for the FULL static energy s = T + (g/cp) z in float32 and took the increment as s_new − s. Roundoff of s (~1e-5 K) is biased, and the bias is the size needed (3e-6 K/step ≈ 2.7 W/m²). The earlier check (3) compared pointwise increments (0.09 % error) and the energy check (2) ran in float64, so neither caught it.
-- Fix (vertical_diffusion.py): solve A d = r for the increment directly, with r built from inter-level differences dT + (g/cp) dz (rows of A sum to 1). Momentum uses the same form. Unit tests pass (9/9). float64 energy conservation unchanged (same per-step energy numbers; not compared pointwise).
-- Consequence: T5's thermal FAIL, and probably part of its u_eq/mean-flow result, is this artefact. Any earlier run with --vdiff heat in float32 is affected too.
-- Next (needs GPU, director): rerun T5 with the fix (T5-fix) from the T4 end state, scored against the same pre-registered criteria.
-- T5-fix early-kill criterion (pre-registered, because the CPU test doesn't prove the GPU-compiled path): after 300–600 d, compute the column storage rate (mass-weighted cp dT/dt, as for the table above). Old T5 was ~3.5 W/m²; T4 is ~0.17. If T5-fix is > 0.3 W/m², the leak survives on GPU: stop and investigate. Also check that `dinosaur=` in SB81T5fix.log is the greyrad-sb81 worktree (it was for T5).
-- Not blocking: T4 itself stores a steady ~0.17 W/m² (not decaying; ~3× Isca's drift). Later, run the same one-step energy check on the other step components (convection, uniform return, T filter, sponge/drag heating).
+  So the reviewer's diag-rounding hypothesis is real but of the opposite sign: the warming comes from the float32 solve arithmetic on O(100 K) values. The increment form solves for the increment from inter-level differences, so both terms scale with |d| (~1e-2 K), not |s|.
+- Fix (vertical_diffusion.py, 6aac125): increment-form solve, used for momentum too. Momentum and dissipative heating conserved already (heat channel only). New regression test test_float32_increment_conserves_energy_tightly: float32, 40 levels at 110–560 K, |Σ dp dT| < 1e-5 Σ dp |dT|, with T offsets 0 and +300 K. The fixed code passes; the old code fails by 40–200×.
+- **Kill-rule interpretation (revised):** if T5fix stores > 0.3 W/m² at 300–600 d, stop it, then do a GPU one-step energy check (old vs fixed) plus the TOA budget (OLR − absorbed − internal flux). Don't conclude "the leak survives" before those.
+- **Affected runs (float32 vertical HEAT diffusion):**
+  - T5 (…_vdiffD_…_T5): the thermal FAIL (GR-22) is expected to be an artefact, pending T5fix.
+  - Sep–Oct 3D runs (run_grey_radiation_with_diffusion_t85_del_flux_0.0.py, run_grey_radiation_t85_iscaIC_sponge_test.py; heat only, no t00 carrier, so likely a larger leak). Their conclusions (the diffusion-hypothesis test; the "pole-row heat-vdiff instability") were already superseded and shouldn't be cited.
+  - Column model (jupiter_column_model.py): precision NOT verified; check before citing its diffusion results.
+  - Not affected: T1 (momentum only), and everything without --vdiff (sweep, T4, keheat runs).
