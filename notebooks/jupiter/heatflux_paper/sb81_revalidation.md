@@ -351,3 +351,17 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
   - Column model (jupiter_column_model.py): precision NOT verified; check before citing its diffusion results.
   - Not affected: T1 (momentum only), and everything without --vdiff (sweep, T4, keheat runs).
 - **T5fix 600-d early-kill check (27 Nov): PASS.** Column storage per 30 d falls 0.20 → 0.13 W/m² (days 300–600 ≈ 0.14), T4-like (0.17); T5 over the same window: 3.55–3.29 W/m². The run continues to 6,000 d, then it's scored against the pre-registered criteria (incl. T_zm RMS ≤ 1 K).
+## T5fix RESULT (finished 21:25 UTC 27 Nov; 6,000 d from the T4 end state; score_T4.py with ISCA_REF = Isca-∇⁸, blocks_fit.py T5fix)
+600-d blocks (mass-weighted mean-flow / eddy / u_eq): 4.46/2.36/−6.1, 4.38/2.33/−4.9, 6.28/2.48/−4.9, 8.21/2.76/−4.9, 9.93/3.08/−5.2, 11.52/3.50/−5.4, 12.73/3.67/−5.8, 13.81/3.96/−5.9, 14.60/4.04/−6.2.
+- NOT equilibrated: KE rises +4.8 %/1,000 d over the last 1,800 d. The spin-up shape resembles Isca-∇⁸'s own (mean flow drops, then grows over thousands of days).
+- Fits (A − B·exp(−t/τ)): mean flow 19.70 ± 0.57 (τ 3,665 ± 244 d, longer than the run); eddy 5.48 ± 0.91 (τ 4,582 ± 1,993 d, poorly constrained).
+- Last 1,800 d vs Isca-∇⁸ last 1,800 d (mass): total 18.52/17.70, mean 13.24/12.98 (1.02×), eddy 5.28/4.72 (1.12×), u_eq −6.2 vs −4.5.
+
+| criterion (pre-registered, vs the Isca-∇⁸ asymptotes) | T5 | T5fix | verdict |
+|---|---|---|---|
+| T_zm RMS below sponge ≤ 1.0 K | 2.13 K | **0.21 K** | **PASS** (the thermal FAIL was the leak) |
+| eddy KE (mass) 4.50 ± 25 % | 3.77 | asymptote 5.48 ± 0.91 (1.22×); last block 4.04 | MATCH (nominal; the fit is uncertain) |
+| mean-flow KE (mass) 14.57 ± 25 % | 10.98 | asymptote 19.70 ± 0.57 (1.35×); last block 14.60 | FAIL on the extrapolated asymptote (τ > run length); matches at the last block |
+| u_eq −4.4 within 2 m/s | −8.1 | −6.2 (last block, still drifting −0.3/600 d) | MATCH, marginal (1.8 m/s), trending away |
+
+- Conclusion: the deep warming is gone (0.21 K), so GR-22's thermal FAIL was the float32 leak (confirmed). The dynamics are not converged, and the mean-flow fit extrapolates beyond the run. Settling the mean-flow and u_eq verdicts needs an extension (~4,000 d) or acceptance of the fit.
