@@ -350,3 +350,4 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
   - Sep–Oct 3D runs (run_grey_radiation_with_diffusion_t85_del_flux_0.0.py, run_grey_radiation_t85_iscaIC_sponge_test.py; heat only, no t00 carrier, so likely a larger leak). Their conclusions (the diffusion-hypothesis test; the "pole-row heat-vdiff instability") were already superseded and shouldn't be cited.
   - Column model (jupiter_column_model.py): precision NOT verified; check before citing its diffusion results.
   - Not affected: T1 (momentum only), and everything without --vdiff (sweep, T4, keheat runs).
+- **T5fix 600-d early-kill check (27 Nov): PASS.** Column storage per 30 d falls 0.20 → 0.13 W/m² (days 300–600 ≈ 0.14), T4-like (0.17); T5 over the same window: 3.55–3.29 W/m². The run continues to 6,000 d, then it's scored against the pre-registered criteria (incl. T_zm RMS ≤ 1 K).
