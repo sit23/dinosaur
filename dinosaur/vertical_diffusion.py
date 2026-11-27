@@ -290,11 +290,13 @@ def _implicit_increment(sub, diag, sup, x_diff):
   `x_diff[k] = x[k] - x[k + 1]` (shape `[n - 1, ...]`) -- valid because each
   row of A sums to 1 (zero-flux boundaries).
 
-  Solving for the full field and subtracting (`A^-1 x - x`) loses the
-  increment to float32 roundoff of x itself (~1e-5 K at T ~ 200 K), and that
-  roundoff is biased: on the T5 state it made the heat diffusion a spurious
-  +2.7 W/m2 energy source (heatflux_paper/vdiff_energy_f32.py). Here the
-  roundoff is relative to the increment.
+  Solving for the full field and subtracting (`A^-1 x - x`) in float32 does
+  not preserve constants: the error scales with |x| (static energy ~100-600 K),
+  not with the increment. On the T4/T5 states it made the heat diffusion an
+  energy source of +0.9/+0.3 W/m2 on CPU (float32 elimination arithmetic
+  +1.2/+1.0, diag = 1 - sup - sub rounding -0.3/-0.7;
+  heatflux_paper/vdiff_diag_rounding.py), and ~3 W/m2 in the GPU T5 run.
+  Here both errors scale with the increment.
   """
   zeros_1 = jnp.zeros_like(x_diff[:1])
   # r[k] = -sub[k] (x[k-1] - x[k]) - sup[k] (x[k+1] - x[k])
