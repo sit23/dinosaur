@@ -372,3 +372,13 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
 | T5 end | **+2.69 W/m²** | −0.001 | +0.29 |
 - The GPU leak (+3.60 on the T4 start state) equals T5's storage over its first 30–600 d (3.55–3.65 W/m²). The leak therefore accounts for the WHOLE T5 warming on the device where it ran. The fix conserves to ≤ 0.003 W/m² on GPU.
 - The withdrawn "offline" table (+3.60/+2.69) matches these GPU numbers to 4 digits. That first run evidently executed on the GPU, not the CPU, and the GPU (different float32 kernels) leaks ~4–9× more than the CPU. So the withdrawn numbers were correct GPU numbers, mislabelled as CPU.
+## T5fix extension (approved 27 Nov; +4,000 d from the T5fix end state, tag _T5fixext; days counted 6,000–10,000). PRE-REGISTERED before launch
+- Series: T5fix (0–6,000 d) + extension, concatenated; mass-weighted KE definitions as in GR-12 / score_T4.py; Isca reference = Isca-∇⁸ asymptotes (mean flow 14.57 ± 0.47, eddy 4.50 ± 0.12, u_eq −4.4).
+- Convergence criterion: |linear trend of mass-weighted total KE| < 1 %/1,000 d over the LAST 2,000 d (days 8,000–10,000; 10-d snapshots), AND the last two 600-d block mean-flow values differ by < 3 %.
+- Metric windows: score table = last 1,800 d (8,200–10,000); block series = 600-d blocks over 0–10,000; asymptote refit A − B·exp(−t/τ) from day 1,200 on the full series.
+- Mean-flow verdict, ±25 % band around 14.57 = 10.9–18.2:
+  (a) converged, last-1,800-d mean flow inside the band → MATCH;
+  (b) converged, outside the band → FAIL (report the ratio);
+  (c) not converged → use the refit asymptote: 1σ interval inside the band → MATCH (extrapolated); entirely outside → FAIL (extrapolated); straddling the edge → UNDETERMINED;
+  (d) whatever the outcome: if the refit asymptote differs from the current 19.70 ± 0.57 by > 2σ, say the 6,000-d fit was unreliable. No further extension without the director.
+- Same windows and logic for eddy KE (band 3.4–5.6) and u_eq (within 2 m/s of −4.4). Thermal: T_zm RMS below the sponge must stay ≤ 1.0 K.
