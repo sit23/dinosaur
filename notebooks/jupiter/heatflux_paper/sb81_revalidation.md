@@ -330,3 +330,17 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
   - So dino mixes heat 1.1–2.5× more strongly.
 - ORACLE: dino's Young–Read formula applied to Isca's OWN 10-d snapshots reproduces Isca's diff_t to ≤ 1.5 % at every level (192.6 vs 191.9, 604.4 vs 604.8, 700.2 vs 699.8, …). So the K formula and heights are implemented identically, and the larger K comes from dino's different STATE (weaker static stability and/or stronger shear in the 0.5–2 bar layer). Cause and effect are not separated yet: stronger downward heat mixing could itself warm the deep layers.
 - Open (hypotheses): why the dino state differs (radiation/convection implementations, energy paths). A heat-budget comparison (radiative and convective heating profiles) is the next CPU step. dino output currently lacks tendency diagnostics, so that needs a short diagnostic run.
+### T5 warming diagnosis, step 2 (27 Nov; vdiff_energy_f32.py, CPU): the deep warming is a float32 ENERGY LEAK in the heat diffusion, now fixed
+- Drift, not a new equilibrium: T5's global-mean T rises nearly linearly over all 6,000 d (+3.3 K at the bottom level; column storage 3.6 → 2.0 W/m², declining slowly as OLR responds). Isca-∇⁸ is steady (+0.06 K over 3,000 d); T4 drifts 0.17 W/m².
+- One vdiff step on the T4/T5 end states, mass-weighted energy change (cp T + KE), converted to W/m²:
+
+| state | float64 direct | float32 carrier (as run) | float32, increment form (fixed) |
+|---|---|---|---|
+| T4 end | −0.0005 | **+3.60** | −0.0017 |
+| T5 end | −0.0001 | **+2.69** | +0.0023 |
+
+- The offline leak (2.7–3.6 W/m²) matches the storage rate in the run (3.6 → 2.0 W/m²), so it accounts for the whole deep warming. Dissipative heating returns exactly the momentum-diffusion KE loss (0.20 W/m² on T5; 1.81 on T4), as designed. keheat and vdiff don't double-count (keheat measures only its own vor/div filter step).
+- Cause: the heat diffusion solved for the FULL static energy s = T + (g/cp) z in float32 and took the increment as s_new − s. Roundoff of s (~1e-5 K) is biased, and the bias is the size needed (3e-6 K/step ≈ 2.7 W/m²). The earlier check (3) compared pointwise increments (0.09 % error) and the energy check (2) ran in float64, so neither caught it.
+- Fix (vertical_diffusion.py): solve A d = r for the increment directly, with r built from inter-level differences dT + (g/cp) dz (rows of A sum to 1). Momentum uses the same form. Unit tests pass (9/9). float64 results unchanged.
+- Consequence: T5's thermal FAIL, and probably part of its u_eq/mean-flow result, is this artefact. Any earlier run with --vdiff heat in float32 is affected too.
+- Next (needs GPU, director): rerun T5 with the fix (T5-fix) from the T4 end state, scored against the same pre-registered criteria.

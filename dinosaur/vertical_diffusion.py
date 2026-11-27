@@ -278,14 +278,55 @@ def diffuse_temperature(
   # isothermal deep atmosphere in the column-model comparison
   # (`column_model_results_log.ipynb`) that Isca's own reference run (which
   # correctly diffuses static energy) did not show.
+  return temperature + diffuse_temperature_increment(
+      temperature, u, v, z_full, p_half, ideal_gas_constant,
+      gravity_acceleration, cp, dt, rich_crit_diff=rich_crit_diff, tau=tau,
+      small=small, k_t=k_t)
+
+
+def _implicit_increment(sub, diag, sup, x_diff):
+  """Increment d = A^-1 x - x of one backward-Euler diffusion step, solved as
+  A d = r with r = x - A x built from the inter-level differences
+  `x_diff[k] = x[k] - x[k + 1]` (shape `[n - 1, ...]`) -- valid because each
+  row of A sums to 1 (zero-flux boundaries).
+
+  Solving for the full field and subtracting (`A^-1 x - x`) loses the
+  increment to float32 roundoff of x itself (~1e-5 K at T ~ 200 K), and that
+  roundoff is biased: on the T5 state it made the heat diffusion a spurious
+  +2.7 W/m2 energy source (heatflux_paper/vdiff_energy_f32.py). Here the
+  roundoff is relative to the increment.
+  """
+  zeros_1 = jnp.zeros_like(x_diff[:1])
+  # r[k] = -sub[k] (x[k-1] - x[k]) - sup[k] (x[k+1] - x[k])
+  above = jnp.concatenate([zeros_1, x_diff], axis=0)    # x[k-1] - x[k]
+  below = jnp.concatenate([x_diff, zeros_1], axis=0)    # x[k] - x[k+1]
+  r = -sub * above + sup * below
+  return _thomas_solve(sub, diag, sup, r)
+
+
+def diffuse_temperature_increment(
+    temperature, u, v, z_full, p_half, ideal_gas_constant,
+    gravity_acceleration, cp, dt, rich_crit_diff=3.0, tau=21600.0,
+    small=_SMALL, k_t=None,
+):
+  """Temperature increment of `diffuse_temperature`, in increment form.
+
+  Diffuses the static energy `T + (g/cp) z` (see `diffuse_temperature`); its
+  inter-level differences are formed as dT + (g/cp) dz, never from the full
+  static energy, so float32 keeps the increment's precision.
+  """
+  if k_t is None:
+    k_t = young_read_diffusivity(
+        temperature, u, v, z_full, gravity_acceleration, cp,
+        rich_crit_diff=rich_crit_diff, tau=tau, small=small,
+    )
   gcp = gravity_acceleration / cp
-  static_energy = _static_energy_over_cp(temperature, z_full, gcp)
   sub, diag, sup = _implicit_coefficients(
       k_t, temperature, z_full, p_half, ideal_gas_constant,
       gravity_acceleration, dt,
   )
-  static_energy_new = _thomas_solve(sub, diag, sup, static_energy)
-  return static_energy_new - gcp * z_full
+  s_diff = (temperature[:-1] - temperature[1:]) + gcp * (z_full[:-1] - z_full[1:])
+  return _implicit_increment(sub, diag, sup, s_diff)
 
 
 def _implicit_coefficients(
@@ -446,12 +487,11 @@ def make_step_filter(
       ) / physics_specs.g
 
     if diffuse_heat:
-      new_temperature = diffuse_temperature(
+      d_temperature = diffuse_temperature_increment(  # increment form (precision)
           temperature, u, v, z_full, p_half,
           physics_specs.R, physics_specs.g, physics_specs.Cp, dt,
           rich_crit_diff=rich_crit_diff, tau=tau, small=small,
       )
-      d_temperature = new_temperature - temperature  # increment form (precision)
     else:
       d_temperature = jnp.zeros_like(temperature)
     new_temperature_variation = state.temperature_variation + coords.horizontal.to_modal(d_temperature)
@@ -467,8 +507,8 @@ def make_step_filter(
     sub, diag, sup = _implicit_coefficients(
         k_m, temperature, z_full, p_half, physics_specs.R, physics_specs.g, dt,
     )
-    du = _thomas_solve(sub, diag, sup, u) - u
-    dv = _thomas_solve(sub, diag, sup, v) - v
+    du = _implicit_increment(sub, diag, sup, u[:-1] - u[1:])
+    dv = _implicit_increment(sub, diag, sup, v[:-1] - v[1:])
     if dissipative_heating:
       # Isca vert_diff (do_conserve_energy): the KE removed by momentum diffusion is
       # returned locally as heat, -((u + du/2) du + (v + dv/2) dv) / cp.
