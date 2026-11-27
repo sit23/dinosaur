@@ -365,3 +365,10 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
 | u_eq −4.4 within 2 m/s | −8.1 | −6.2 (last block, still drifting −0.3/600 d) | MATCH, marginal (1.8 m/s), trending away |
 
 - Conclusion: the deep warming is gone (0.21 K), so GR-22's thermal FAIL was the float32 leak (confirmed). The dynamics are not converged, and the mean-flow fit extrapolates beyond the run. Settling the mean-flow and u_eq verdicts needs an extension (~4,000 d) or acceptance of the fit.
+## GPU one-step energy check (27 Nov, A40; vdiff_energy_f32.py, float32 carrier path; old = f55dc19 in a detached worktree)
+| state | old code, GPU | fixed code, GPU | old code, CPU (round 4) |
+|---|---|---|---|
+| T4 end | **+3.60 W/m²** | −0.003 | +0.90 |
+| T5 end | **+2.69 W/m²** | −0.001 | +0.29 |
+- The GPU leak (+3.60 on the T4 start state) equals T5's storage over its first 30–600 d (3.55–3.65 W/m²). The leak therefore accounts for the WHOLE T5 warming on the device where it ran. The fix conserves to ≤ 0.003 W/m² on GPU.
+- The withdrawn "offline" table (+3.60/+2.69) matches these GPU numbers to 4 digits. That first run evidently executed on the GPU, not the CPU, and the GPU (different float32 kernels) leaks ~4–9× more than the CPU. So the withdrawn numbers were correct GPU numbers, mislabelled as CPU.
