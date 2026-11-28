@@ -382,3 +382,18 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
   (c) not converged → use the refit asymptote: 1σ interval inside the band → MATCH (extrapolated); entirely outside → FAIL (extrapolated); straddling the edge → UNDETERMINED;
   (d) whatever the outcome: if the refit asymptote differs from the current 19.70 ± 0.57 by > 2σ, say the 6,000-d fit was unreliable. No further extension without the director.
 - Same windows and logic for eddy KE (band 3.4–5.6) and u_eq (within 2 m/s of −4.4). Thermal: T_zm RMS below the sponge must stay ≤ 1.0 K.
+## T5fix extension RESULT (finished 01:49 UTC 28 Nov; T5fixext_score.py + score_T4.py on the extension, Isca-∇⁸ reference)
+600-d blocks 0–9,600 d (mass-weighted mean-flow / eddy / u_eq): …5,100: 14.60/4.04/−6.2; 5,700: 14.76/4.40/−6.5; 6,300: 13.49/4.90/−5.1; 6,900: 12.78/4.83/−2.3; 7,500: 13.39/4.53/−2.2; 8,100: 13.98/4.56/−2.8; 8,700: 14.30/4.66/−3.3; 9,300: 14.32/4.96/−4.1.
+- Convergence (pre-registered): total-KE trend over days 8,030–10,020 = **+4.4 %/1,000 d** (> 1 %), so NOT converged, although the last two mean-flow blocks agree within 0.1 %. The trend comes from eddy KE, which is still rising. The mean flow has levelled off.
+- Refit from day 1,200: mean flow **14.20 ± 0.34** (τ 1,464 ± 277 d); eddy **5.20 ± 0.28** (τ 3,542 ± 882 d).
+- Last 1,800 d (8,220–10,020) vs Isca-∇⁸ last 1,800 d (mass): mean 12.72/12.98 (0.98×); eddy 6.59/4.72 (1.40×; per-half 1.10/1.12×, because the 1,800-d window counts slow mean-flow wandering as "eddy"); u_eq −4.1 vs −4.5; T_zm RMS 0.20 K.
+
+| criterion (pre-registered rule) | outcome | verdict |
+|---|---|---|
+| mean-flow KE, band 10.9–18.2 | unconverged → rule (c): refit 14.20 ± 0.34, 1σ inside the band (0.97× the Isca asymptote 14.57) | **MATCH (extrapolated)** |
+| rule (d): refit vs 6,000-d fit 19.70 ± 0.57 | differs by ~10σ | the 6,000-d fit was UNRELIABLE (its 1.35× is withdrawn) |
+| eddy KE, band 3.4–5.6 | rule (c): refit 5.20 ± 0.28, 1σ inside (1.16× the Isca asymptote 4.50) | **MATCH (extrapolated)**; still rising, and 1.40× over the 1,800-d window |
+| u_eq within 2 m/s of −4.4 | −4.1 (last 1,800 d); blocks −2.2 … −4.1, drifting | **MATCH** (drifting) |
+| T_zm RMS ≤ 1.0 K | 0.20 K | **PASS** |
+
+- Conclusion: with Isca-style full vertical diffusion (fixed), dinosaur (hybrid + A + ∇⁸) matches Isca-∇⁸ in mean-flow KE, u_eq and the thermal state, with eddy KE at the top of the band and still rising. All four pre-registered criteria are met (two of them on extrapolation). No further extension without the director.
