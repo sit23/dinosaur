@@ -412,3 +412,4 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
 - Metrics (main, last 1,800 d, 10-d snapshots; GR-12 mass-weighted definitions; u, v with clip=False): total/mean-flow/eddy KE; u_eq and 1-bar jet latitudes, including the LAST-jet latitude per hemisphere; implied AHT peak (the direct AHT is filter-sensitive, so it's not a headline); polar-cap EKE 70–85°; T(p) global mean and polar top.
 - High-frequency segment: vortex census (n ≤ 60, as vortex_census.py) + frame-to-frame linking; polar KE spectra (polar_spectra.py). Polar fluxes are not used (boundary residual).
 - Headline comparisons: each metric vs del_flux, with the filter-sensitivity table (filter_sensitivity.md) as the uncertainty for KE, polar EKE and direct AHT.
+- Sweep gate (i) (30 Nov 12:20, sweep_gate1.py): +8 at total day 600 and −8 at 630 both PASS (finite; T 112–235 K; pole-row KE ≤ 0.01 %; n > 80 KE ≤ 0.014 %).
