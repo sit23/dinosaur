@@ -386,14 +386,16 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
 600-d blocks 0–9,600 d (mass-weighted mean-flow / eddy / u_eq): …5,100: 14.60/4.04/−6.2; 5,700: 14.76/4.40/−6.5; 6,300: 13.49/4.90/−5.1; 6,900: 12.78/4.83/−2.3; 7,500: 13.39/4.53/−2.2; 8,100: 13.98/4.56/−2.8; 8,700: 14.30/4.66/−3.3; 9,300: 14.32/4.96/−4.1.
 - Convergence (pre-registered): total-KE trend over days 8,030–10,020 = **+4.4 %/1,000 d** (> 1 %), so NOT converged, although the last two mean-flow blocks agree within 0.1 %. The trend comes from eddy KE, which is still rising. The mean flow has levelled off.
 - Refit from day 1,200: mean flow **14.20 ± 0.34** (τ 1,464 ± 277 d); eddy **5.20 ± 0.28** (τ 3,542 ± 882 d).
-- Last 1,800 d (8,220–10,020) vs Isca-∇⁸ last 1,800 d (mass): mean 12.72/12.98 (0.98×); eddy 6.59/4.72 (1.40×; per-half 1.10/1.12×, because the 1,800-d window counts slow mean-flow wandering as "eddy"); u_eq −4.1 vs −4.5; T_zm RMS 0.20 K.
+- Last 1,800 d (8,220–10,020) vs Isca-∇⁸ last 1,800 d (mass): mean 12.72/12.98 (0.98×); eddy 6.59/4.72 (1.40×; per-half 1.10/1.12×). This is a real model DIFFERENCE, not a windowing artefact: under the same definition Isca's 1,800-d-vs-half eddy values move only −0.3/+0.2, against dino's −1.6/+1.9, so dino's low-frequency mean-flow variability is ~5–8× Isca's (review CLOSEOUT_REVIEW.md); u_eq −4.1 vs −4.5; T_zm RMS 0.20 K.
 
 | criterion (pre-registered rule) | outcome | verdict |
 |---|---|---|
-| mean-flow KE, band 10.9–18.2 | unconverged → rule (c): refit 14.20 ± 0.34, 1σ inside the band (0.97× the Isca asymptote 14.57) | **MATCH (extrapolated)** |
+| mean-flow KE, band 10.9–18.2 | unconverged → rule (c): refit 14.20 (formal ±0.34; quote the late-block range 12.8–14.3), inside the band (0.97× the Isca asymptote 14.57) | **MATCH (extrapolated)** |
 | rule (d): refit vs 6,000-d fit 19.70 ± 0.57 | differs by ~10σ | the 6,000-d fit was UNRELIABLE (its 1.35× is withdrawn) |
-| eddy KE, band 3.4–5.6 | rule (c): refit 5.20 ± 0.28, 1σ inside (1.16× the Isca asymptote 4.50) | **MATCH (extrapolated)**; still rising, and 1.40× over the 1,800-d window |
+| eddy KE, band 3.4–5.6 | rule (c): refit 5.20 ± 0.28, 1σ inside (1.16× the Isca asymptote 4.50); 2σ reaches 5.76, beyond the band | **MATCH (extrapolated)**, at the top of the band and still rising; 1.40× over the 1,800-d window |
 | u_eq within 2 m/s of −4.4 | −4.1 (last 1,800 d); blocks −2.2 … −4.1, drifting | **MATCH** (drifting) |
 | T_zm RMS ≤ 1.0 K | 0.20 K | **PASS** |
 
 - Conclusion: with Isca-style full vertical diffusion (fixed), dinosaur (hybrid + A + ∇⁸) matches Isca-∇⁸ in mean-flow KE, u_eq and the thermal state, with eddy KE at the top of the band and still rising. All four pre-registered criteria are met (two of them on extrapolation). No further extension without the director.
+- Review (CLOSEOUT_REVIEW.md, 30 Nov): ACCEPT. The reviewer reproduced the GPU one-step check (old +3.595/+2.693, fixed −0.003/−0.001) and retracted the round-4 REJECT. **The leak is device-dependent:** GPU +3.60/+2.69 vs CPU +0.90/+0.29 W/m² on the same states and code (different float32 kernels). The extension blocks and refits reproduce. Note: T5fixext_score.py's in-loop trend ends at day 9,600 (+3.54 %/1000 d); the quoted +4.4 % is the separate full-window (8,030–10,020) calculation. Both fail the 1 % rule.
+- D68 (Stephen, 30 Nov): the PAPER CONFIG is hybrid core + A (uniform return) + all-field ∇⁸ high-wavenumber filter + fixed full Young–Read vertical diffusion with dissipative heating (= the T5fix flags), adopted now that the review has passed.

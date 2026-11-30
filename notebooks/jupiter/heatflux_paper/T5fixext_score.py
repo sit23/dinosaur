@@ -36,5 +36,5 @@ def fit(x, y, lab):
 fit(X[:, 0], X[:, 1], 'mean-flow (mass)'); fit(X[:, 0], X[:, 2], 'eddy (mass)')
 kts = np.array(sorted(set(map(tuple, kts))))
 tr = np.polyfit(kts[:, 0], kts[:, 1], 1)[0] * 1000 / kts[:, 1].mean() * 100
-print(f'CONVERGENCE: total-KE trend over days {kts[0,0]:.0f}-{kts[-1,0]:.0f} ({len(kts)} snaps): {tr:+.2f} %/1000 d; '
+print(f'(in-loop, blocks only, ends at the last full block; the pre-registered full window 8,020-10,020 gives +4.4 %, see sb81_revalidation.md) CONVERGENCE: total-KE trend over days {kts[0,0]:.0f}-{kts[-1,0]:.0f} ({len(kts)} snaps): {tr:+.2f} %/1000 d; '
       f'last two mean-flow blocks {X[-2,1]:.2f}, {X[-1,1]:.2f} ({100*(X[-1,1]/X[-2,1]-1):+.1f} %)')
