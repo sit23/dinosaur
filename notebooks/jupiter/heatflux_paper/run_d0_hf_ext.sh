@@ -1,7 +1,7 @@
 #!/bin/bash
 # D68 sweep, del_flux 0: 2,010-d high-frequency (4-hourly) segment from the T5fixext end state (10,020 d; branched lineage, approved 30 Nov).
 cd "$(dirname "$0")/.."
-export DINO_RUNS_DIR=/disca/share/sit204/dinosaur_runs
+export DINO_RUNS_DIR=/disca/share/sit204/dinosaur_runs XLA_PYTHON_CLIENT_PREALLOCATE=false
 S=$DINO_RUNS_DIR; P=~/miniforge3/envs/dino/bin/python; T=2.19; L=$S/SWEEP68_df0hf
 R=smallJ_t85_validated_vdiffD_keheatU_t00off_sb81_gmIC_del_flux_0_T5fixext; H=$S/smallJ_t85_validated_vdiffD_keheatU_t00off_sb81_gmIC_del_flux_0_T5fixhf
 mkdir -p $H; $P heatflux_paper/hf_subset.py $H $H/HF_DONE >> $L.hfsubset.log 2>&1 &
