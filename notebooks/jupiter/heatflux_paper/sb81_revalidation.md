@@ -399,3 +399,16 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
 - Conclusion: with Isca-style full vertical diffusion (fixed), dinosaur (hybrid + A + ∇⁸) matches Isca-∇⁸ in mean-flow KE, u_eq and the thermal state, with eddy KE at the top of the band and still rising. All four pre-registered criteria are met (two of them on extrapolation). No further extension without the director.
 - Review (CLOSEOUT_REVIEW.md, 30 Nov): ACCEPT. The reviewer reproduced the GPU one-step check (old +3.595/+2.693, fixed −0.003/−0.001) and retracted the round-4 REJECT. **The leak is device-dependent:** GPU +3.60/+2.69 vs CPU +0.90/+0.29 W/m² on the same states and code (different float32 kernels). The extension blocks and refits reproduce. Note: T5fixext_score.py's in-loop trend ends at day 9,600 (+3.54 %/1000 d); the quoted +4.4 % is the separate full-window (8,030–10,020) calculation. Both fail the 1 % rule.
 - D68 (Stephen, 30 Nov): the PAPER CONFIG is hybrid core + A (uniform return) + all-field ∇⁸ high-wavenumber filter + fixed full Young–Read vertical diffusion with dissipative heating (= the T5fix flags), adopted now that the review has passed.
+## D68 production sweep: PRE-REGISTRATION (written 30 Nov before the first launch; director approval 30 Nov)
+- Config (D68): hybrid core + A (uniform return) + all-field ∇⁸ high-wavenumber filter (τ 2.19 h) + fixed full Young–Read vertical diffusion with dissipative heating (= T5fix flags); T85, dt 10 min, small Jupiter.
+- Runs:
+  - del_flux +8, −8, then +4, −4, FROM SCRATCH (D17): Isca global-mean T IC at rest, 540-d spin-up (dt 5), main to day 15,030, then a 2,010-d high-frequency segment (4-hourly, polar/1-bar subset via hf_subset.py; full chunks deleted after verified subsetting). Driver run_sweep_d68.sh. Two at a time.
+  - del_flux 0: the T5fixext lineage (10,020 d, branched from T4, approved) + the same 2,010-d high-frequency segment (run_d0_hf_ext.sh). Caveat: not from scratch. If Stephen allows branching, ±4 may branch from T5fixext instead (director to confirm).
+- Cost (A40, ~1.05 GPU-h per 1,000 d alone at dt 10): ~19 GPU-h per from-scratch run, ~76 total; del_flux 0 high-frequency ~2.5.
+- Gates:
+  - (i) at ~600 d: finite, T within 50–1,000 K, no grid-scale blow-up (pole-row/edge KE < 10 % of total);
+  - (ii) at the end of main: column storage over the last 2,000 d < 0.3 W/m² (energy leak/drift check);
+  - (iii) convergence, as for T5fix: |mass-weighted total-KE trend| < 1 %/1,000 d over the last 2,000 d of main, AND the last two 600-d mean-flow blocks within 3 %. If it fails, report the A − B·exp(−t/τ) refit asymptotes (from day 1,200) with 1σ; any extension needs the director.
+- Metrics (main, last 1,800 d, 10-d snapshots; GR-12 mass-weighted definitions; u, v with clip=False): total/mean-flow/eddy KE; u_eq and 1-bar jet latitudes, including the LAST-jet latitude per hemisphere; implied AHT peak (the direct AHT is filter-sensitive, so it's not a headline); polar-cap EKE 70–85°; T(p) global mean and polar top.
+- High-frequency segment: vortex census (n ≤ 60, as vortex_census.py) + frame-to-frame linking; polar KE spectra (polar_spectra.py). Polar fluxes are not used (boundary residual).
+- Headline comparisons: each metric vs del_flux, with the filter-sensitivity table (filter_sensitivity.md) as the uncertainty for KE, polar EKE and direct AHT.
