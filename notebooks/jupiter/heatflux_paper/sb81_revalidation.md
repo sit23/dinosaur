@@ -422,3 +422,10 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
   - Cost: ~3.8 GPU-h/1,000 d (T170, measured without vdiff) + vdiff ≈ 4.2 → ~27 GPU-h each, ~82 total. Running 2 at a time is not allowed (T170 alongside anything is > 2× slower).
   - Before launch: (a) set the ∇⁸ τ at T170 by Isca's resolution_dependent rule (to verify, not assumed); (b) a 20-d smoke test (finite, gate (i)).
   - Same gates, convergence rule and metrics as T85. T85-vs-T170 differences are reported as resolution sensitivity.
+### D68 sweep ±8 gates (ii)/(iii) (1–2 Dec; sweep_score.py, main 14,490 d after the 540-d spin-up)
+- −8: (ii) storage +0.030 W/m² PASS. (iii) KE trend +1.07 %/1,000 d (just over 1 %), last mean-flow blocks +0.5 %, so formally NOT converged (marginal). Refit: mean flow 7.86 ± 0.06 (τ 1,908 d), eddy 2.19 ± 0.01; the last block (7.81/2.25) is within 1–3 % of the asymptote. u_eq −6.5.
+- +8: (ii) storage −0.029 W/m² PASS. (iii) KE trend +3.27 %/1,000 d and last blocks +11.7 %, so NOT converged by the rule. The refit is degenerate (mean flow 44.4 ± 0.9, τ 54 ± 89,549 d).
+  - The cause is VARIABILITY, not drift. After a ~2,000-d spin-up, the 21 blocks (2,100–14,400 d) have no trend (total +0.35 %/1,000 d; mean flow +0.61; eddy −0.17). They show a large low-frequency exchange between mean flow and eddies: mean flow 44.4, sd 3.8; eddy 21.7, sd 5.2; correlation −0.56; periods ~2,000–3,000 d.
+  - A 2,000-d trend window can't converge under that variability.
+  - PROPOSED deviation (needs director/reviewer sign-off; not applied): for +8, use the block series from day 2,100 as the stationarity test (trend < 1 %/1,000 d: PASS). Metrics would be long-window means over 2,100–14,490 d, with the block sd/√n (autocorrelation-corrected) as the uncertainty, instead of the last 1,800 d.
+  - Without the deviation, the +8 last-1,800-d metrics carry ~10–25 % sampling uncertainty from this variability.
