@@ -413,3 +413,12 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
 - High-frequency segment: vortex census (n ≤ 60, as vortex_census.py) + frame-to-frame linking; polar KE spectra (polar_spectra.py). Polar fluxes are not used (boundary residual).
 - Headline comparisons: each metric vs del_flux, with the filter-sensitivity table (filter_sensitivity.md) as the uncertainty for KE, polar EKE and direct AHT.
 - Sweep gate (i) (30 Nov 12:20, sweep_gate1.py): +8 at total day 600 and −8 at 630 both PASS (finite; T 112–235 K; pole-row KE ≤ 0.01 %; n > 80 KE ≤ 0.014 %).
+### D68 sweep amendment (D72, Stephen 1 Dec), written before the ±4 launch
+- ±8: from scratch (unchanged).
+- ±4: BRANCHED from the T5fixext end state (del_flux 0, 10,020 d): main 6,000 d + a 2,010-d high-frequency segment (run_sweep_d68_branch.sh; ~8.5 GPU-h each). Convergence rule and metrics as above (last 2,000 d / last 1,800 d of main). Branched lineage: ±4 and 0 share the del_flux-0 deep-layer history, ±8 don't. When comparing across del_flux, state which runs are from scratch.
+- T170 −8/0/+8: LOCAL on the A40 (D72), queued after the T85 sweep.
+  - Start: interpolated from the matching T85 D68 end states (interp_t85_to_t170.py; −8/+8 from the from-scratch runs, 0 from T5fixext), at dt 5 min, D68 flags with --trunc 170.
+  - Length: main 6,000 d + 500-d high-frequency segment.
+  - Cost: ~3.8 GPU-h/1,000 d (T170, measured without vdiff) + vdiff ≈ 4.2 → ~27 GPU-h each, ~82 total. Running 2 at a time is not allowed (T170 alongside anything is > 2× slower).
+  - Before launch: (a) set the ∇⁸ τ at T170 by Isca's resolution_dependent rule (to verify, not assumed); (b) a 20-d smoke test (finite, gate (i)).
+  - Same gates, convergence rule and metrics as T85. T85-vs-T170 differences are reported as resolution sensitivity.
