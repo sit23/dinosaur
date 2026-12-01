@@ -1,11 +1,11 @@
 """D68 sweep gate (i) (pre-registered): latest main chunk finite, T in 50-1000 K, pole-row (2 pole-most rows/hemisphere) area-weighted KE
-share and truncation-edge (n > 80) KE share each < 10 %. Usage: sweep_gate1.py DEL_FLUX..."""
+share and truncation-edge (n > 80) KE share each < 10 %. Usage: sweep_gate1.py DEL_FLUX_SUFFIX... (e.g. 8_D68, 4_D68br)"""
 import sys, glob, numpy as np, xarray as xr
 import dinosaur
 SH = dinosaur.spherical_harmonic
 g = SH.Grid.construct(max_wavenumber=85, gaussian_nodes=64)
 for d in sys.argv[1:]:
-    f = sorted(glob.glob(f'/disca/share/sit204/dinosaur_runs/smallJ_t85_validated_vdiffD_keheatU_t00off_sb81_gmIC_del_flux_{d}_D68/*_chunk_*.nc'))[-1]
+    f = sorted(glob.glob(f'/disca/share/sit204/dinosaur_runs/smallJ_t85_validated_vdiffD_keheatU_t00off_sb81_gmIC_del_flux_{d}/*_chunk_*.nc'))[-1]
     x = xr.open_dataset(f).isel(time=-1)
     T = x.temperature.values; u = x.u.transpose('level', 'lon', 'lat').values; v = x.v.transpose('level', 'lon', 'lat').values
     fin = all(np.isfinite(x[k].values).all() for k in ('u', 'v', 'temperature', 'vorticity', 'divergence'))

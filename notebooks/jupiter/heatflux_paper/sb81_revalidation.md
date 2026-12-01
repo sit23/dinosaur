@@ -471,3 +471,4 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
   - Consistent with the reviewer's 31.1 ± 3.1 / 35.0 ± 3.7; the small difference is window alignment.
   - The +8 mean/eddy partition depends on window length (600 d: 44/22; 1,800 d: 31.5/34.6; whole record ~18/49). That's because the low-frequency mean-flow variability is so large, so the 600-d table above is SUPERSEDED for the partition.
   - HEADLINE +8 metrics: total KE 66.2 ± 1.0 and u_eq −6.1 ± 0.7. The partition is always quoted with its window (1,800 d, as for the other members).
+- ±4 gate (i) (1 Dec 22:15): both PASS at day 630 (finite; T 110–236 K; pole-row KE ≤ 0.02 %; n > 80 KE 0.003 %).
