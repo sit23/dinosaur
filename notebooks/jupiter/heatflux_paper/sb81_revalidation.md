@@ -429,3 +429,24 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
   - A 2,000-d trend window can't converge under that variability.
   - PROPOSED deviation (needs director/reviewer sign-off; not applied): for +8, use the block series from day 2,100 as the stationarity test (trend < 1 %/1,000 d: PASS). Metrics would be long-window means over 2,100–14,490 d, with the block sd/√n (autocorrelation-corrected) as the uncertainty, instead of the last 1,800 d.
   - Without the deviation, the +8 last-1,800-d metrics carry ~10–25 % sampling uncertainty from this variability.
+### ±8 reporting (director 2 Dec): pre-registered verdicts + POST-HOC analysis (post hoc = proposed after seeing the data; pending paper-reviewer)
+- PRE-REGISTERED verdicts (rule iii): −8 NOT converged (KE trend 1.07 %/1,000 d vs the 1 % limit); +8 NOT converged (3.27 %/1,000 d, last blocks +11.7 %).
+- −8 alongside: refit asymptotes mean flow 7.86 ± 0.06, eddy 2.19 ± 0.01 (τ ~1,900 d); the last block is within 1–3 %.
+- POST HOC, +8 only: block-series stationarity from day 2,100 (21 × 600-d blocks), trend total +0.35 %/1,000 d (mean flow +0.61, eddy −0.17). Long-window means over 2,100–14,490 d, ± s.e. corrected by lag-1 autocorrelation (n_eff = n(1−r)/(1+r)):
+
+| metric (mass-weighted) | mean | block sd | lag-1 r | n_eff | s.e. |
+|---|---|---|---|---|---|
+| mean-flow KE | 44.43 | 3.75 | +0.10 | 17.2 | 0.90 |
+| eddy KE | 21.66 | 5.20 | +0.30 | 11.4 | 1.54 |
+| total KE | 66.09 | 4.40 | +0.07 | 18.2 | 1.03 |
+| u_eq (1 bar) | −6.35 | 1.79 | +0.50 | 7.0 | 0.68 |
+
+- Mean flow and eddies are anti-correlated (r = −0.56). The day-2,100 start is a post-hoc choice (visual end of spin-up).
+
+### ±4 (and 0) rule, PRE-REGISTERED 2 Dec BEFORE any ±4 output was viewed (no ±4 chunk has been opened or scored)
+- PRIMARY: rule (iii) as pre-registered (last 2,000 d of main; KE trend < 1 %/1,000 d AND last two 600-d mean-flow blocks within 3 %), with metrics over the last 1,800 d.
+- SECONDARY (always reported alongside, whatever the primary outcome):
+  - Stationarity on 600-d blocks from day 1,800 of the 6,000-d branch main (7 blocks): |trend| < 1 %/1,000 d.
+  - Long-window means over 1,800–6,000 d, ± s.e. with the lag-1-autocorrelation n_eff, as in the +8 table.
+  - The 1,800-d start is fixed now (≥ ~3 τ of the T5fix-lineage adjustment).
+- For del_flux 0 (T5fixext, already seen), the same secondary analysis over 8,220–10,020 d + the high-frequency segment is labelled POST HOC.
