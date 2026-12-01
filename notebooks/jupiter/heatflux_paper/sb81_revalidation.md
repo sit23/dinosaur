@@ -454,3 +454,20 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
   - Mean-flow/eddy partition: on 1,800-d windows (the mean flow = KE of each 1,800-d window's time-mean flow), the same as for the other members. Over 1,800–6,000 d that's two full windows, + the high-frequency segment as a third.
   - Headline metrics: total KE and u_eq (partition-independent). The partition is quoted with its window length.
 - For del_flux 0 (T5fixext, already seen), the same secondary analysis over 8,220–10,020 d + the high-frequency segment is labelled POST HOC.
+### Round 5 revisions (2 Dec; reviews/greyrad/round5)
+- −8: mean-flow asymptote 7.86 ± 0.1 (reviewer's rounding). The eddy "tight asymptote" is WITHDRAWN: fits started later give 2.31–2.34, the last block (2.25) is already above 2.19, and eddy KE is still rising at +1.1 ± 0.2 %/1,000 d (reviewer). Report −8 eddy as "≥ 2.25 and rising". Last 1,800 d (12,690–14,490): mean flow 7.70, eddy 2.25, total 9.95, u_eq −6.5.
+- +8, partition on 1,800-d windows (sweep_windows.py; mean flow = KE of each 1,800-d window's time-mean flow; 6 windows, 2,100–12,900 d; mean ± s.e.):
+
+| window start (d) | mean flow | eddy | total | u_eq |
+|---|---|---|---|---|
+| 2,100 | 30.57 | 38.19 | 68.75 | −7.9 |
+| 3,900 | 36.73 | 26.64 | 63.38 | −4.7 |
+| 5,700 | 18.43 | 47.03 | 65.46 | −6.6 |
+| 7,500 | 38.91 | 25.07 | 63.98 | −3.9 |
+| 9,300 | 24.17 | 45.00 | 69.17 | −7.7 |
+| 11,100 | 40.37 | 25.95 | 66.32 | −6.1 |
+| **mean ± s.e.** | 31.5 ± 3.6 | 34.6 ± 4.1 | **66.2 ± 1.0** | **−6.1 ± 0.7** |
+
+  - Consistent with the reviewer's 31.1 ± 3.1 / 35.0 ± 3.7; the small difference is window alignment.
+  - The +8 mean/eddy partition depends on window length (600 d: 44/22; 1,800 d: 31.5/34.6; whole record ~18/49). That's because the low-frequency mean-flow variability is so large, so the 600-d table above is SUPERSEDED for the partition.
+  - HEADLINE +8 metrics: total KE 66.2 ± 1.0 and u_eq −6.1 ± 0.7. The partition is always quoted with its window (1,800 d, as for the other members).
