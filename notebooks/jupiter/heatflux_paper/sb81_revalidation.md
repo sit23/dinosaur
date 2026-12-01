@@ -448,5 +448,9 @@ Isca drag_full with resolution-dependent ∇⁸ (the same high-wavenumber filter
 - SECONDARY (always reported alongside, whatever the primary outcome):
   - Stationarity on 600-d blocks from day 1,800 of the 6,000-d branch main (7 blocks): |trend| < 1 %/1,000 d.
   - Long-window means over 1,800–6,000 d, ± s.e. with the lag-1-autocorrelation n_eff, as in the +8 table.
-  - The 1,800-d start is fixed now (≥ ~3 τ of the T5fix-lineage adjustment).
+  - The 1,800-d start is fixed now (a fixed choice; the "≥ 3 τ" justification is withdrawn, since τ is 1,500–3,500 d).
+- AMENDMENT (round 5, 2 Dec, still BEFORE viewing any ±4 output):
+  - Trend: report it with a 95 % CI, using the snapshot integral timescale (n_eff = record length / (2 × integral timescale of the 10-d KE series)), not only the point value.
+  - Mean-flow/eddy partition: on 1,800-d windows (the mean flow = KE of each 1,800-d window's time-mean flow), the same as for the other members. Over 1,800–6,000 d that's two full windows, + the high-frequency segment as a third.
+  - Headline metrics: total KE and u_eq (partition-independent). The partition is quoted with its window length.
 - For del_flux 0 (T5fixext, already seen), the same secondary analysis over 8,220–10,020 d + the high-frequency segment is labelled POST HOC.
